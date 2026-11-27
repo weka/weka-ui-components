@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 
+import { TAG_PREFIXES } from '../consts'
 import { useTextEditorContext } from '../context'
 
 function useTags({ value }: { value?: string }) {
@@ -16,7 +17,7 @@ function useTags({ value }: { value?: string }) {
         const tagType = tag[0]
         const tagValue = tag.slice(1)
 
-        return tagType === '+'
+        return tagType === TAG_PREFIXES.INCLUDE
           ? lineText.includes(tagValue)
           : !lineText.includes(tagValue)
       })

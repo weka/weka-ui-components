@@ -20,6 +20,7 @@ export const NOP = () => {}
 
 export const EVENT_KEYS = {
   ENTER: 'Enter',
+  ESCAPE: 'Escape',
   BACKSPACE: 'Backspace',
   TAB: 'Tab',
   ARROW_RIGHT: 'ArrowRight',
