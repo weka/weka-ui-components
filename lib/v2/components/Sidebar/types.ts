@@ -40,6 +40,8 @@ export interface SidebarProps {
   logoCollapsed?: ReactNode
   /** Start expanded instead of the collapsed rail. */
   defaultExpanded?: boolean
+  /** Called when the user expands or collapses the sidebar; use it to persist the state. */
+  onExpandedChange?: (expanded: boolean) => void
   /** Class merged onto the sidebar root; use it to override the surface gradient and text color. */
   extraClass?: string
   dataTestId?: string

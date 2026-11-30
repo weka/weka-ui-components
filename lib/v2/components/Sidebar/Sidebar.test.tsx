@@ -12,6 +12,8 @@ const EVENTS_LABEL = 'Events'
 const TASKS_PATH = '/monitor/tasks'
 const CLUSTERS_PATH = '/clusters'
 const CLUSTER_ONE = 'Cluster One'
+const EXPAND_LABEL = 'Expand sidebar'
+const COLLAPSE_LABEL = 'Collapse sidebar'
 
 const items: SidebarItem[] = [
   {
@@ -150,8 +152,8 @@ describe('Sidebar', () => {
         onNavigate={vi.fn()}
       />
     )
-    fireEvent.click(screen.getByLabelText('Expand sidebar'))
-    expect(screen.getByLabelText('Collapse sidebar')).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText(EXPAND_LABEL))
+    expect(screen.getByLabelText(COLLAPSE_LABEL)).toBeInTheDocument()
   })
 
   it('fires onClick for footer items', () => {
@@ -268,5 +270,38 @@ describe('Sidebar - route-driven submenu', () => {
       />
     )
     expect(screen.getByText(EVENTS_LABEL)).toBeInTheDocument()
+  })
+})
+
+describe('Sidebar onExpandedChange', () => {
+  it('reports expand and collapse via onExpandedChange', () => {
+    const onExpandedChange = vi.fn()
+    render(
+      <Sidebar
+        currentPath='/'
+        items={items}
+        onExpandedChange={onExpandedChange}
+        onNavigate={vi.fn()}
+      />
+    )
+    expect(onExpandedChange).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByLabelText(EXPAND_LABEL))
+    fireEvent.click(screen.getByLabelText(COLLAPSE_LABEL))
+    expect(onExpandedChange.mock.calls).toEqual([[true], [false]])
+  })
+
+  it('reports expansion when a collapsed item with a submenu is clicked', () => {
+    const onExpandedChange = vi.fn()
+    render(
+      <Sidebar
+        currentPath='/'
+        items={items}
+        onExpandedChange={onExpandedChange}
+        onNavigate={vi.fn()}
+      />
+    )
+    fireEvent.click(screen.getByText(MONITOR_LABEL))
+    expect(onExpandedChange.mock.calls).toEqual([[true]])
+    expect(screen.getByLabelText(COLLAPSE_LABEL)).toBeInTheDocument()
   })
 })
