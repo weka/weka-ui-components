@@ -224,8 +224,8 @@ function TagsBox({
   const tagContext = useMemo<TagsBoxTagContextValue>(
     () => ({
       getTagTooltip,
-      isEditable: isEditable && !disabled,
-      onTagEdit
+      onTagEdit,
+      isEditable: isEditable && !disabled
     }),
     [getTagTooltip, isEditable, disabled, onTagEdit]
   )

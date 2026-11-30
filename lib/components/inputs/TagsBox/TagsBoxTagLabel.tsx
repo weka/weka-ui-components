@@ -17,7 +17,9 @@ const RESIZE_EVENT = 'resize'
  * Shows the tag's tooltip and starts editing the tag on click. Without a
  * custom tooltip, the tag text is shown only when it is cut off
  */
-function TagsBoxTagLabel(props: MultiValueGenericProps<TagOption, true>) {
+function TagsBoxTagLabel(
+  props: Readonly<MultiValueGenericProps<TagOption, true>>
+) {
   const { data } = props
   const { getTagTooltip, isEditable, onTagEdit } = useTagsBoxTagContext()
   const tag = data.label

@@ -16,7 +16,7 @@ type Story = StoryObj<typeof TagsBoxComponent>
 function TagsBoxComponentWithState({
   value: initialValue,
   ...args
-}: TagsBoxProps) {
+}: Readonly<TagsBoxProps>) {
   const [value, setValue] = useState<string[]>(initialValue ?? [])
   const handleOnChange = (newValue: string[]) => {
     setValue(newValue)
