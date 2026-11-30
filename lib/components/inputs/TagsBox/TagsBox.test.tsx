@@ -62,6 +62,34 @@ describe('TagsBox', () => {
     ).toBeTruthy()
   })
 
+  it('shows a tooltip string as plain text, not Markdown', async () => {
+    renderTagsBox({ getTagTooltip: () => '[link](https://example.com)' })
+
+    fireEvent.mouseOver(screen.getByText('beta'))
+
+    expect(
+      await screen.findByText(
+        '[link](https://example.com)',
+        {},
+        { timeout: 2000 }
+      )
+    ).toBeTruthy()
+    expect(document.querySelector('a[href="https://example.com"]')).toBeNull()
+  })
+
+  it('keeps invalid typed text on Tab and explains why', () => {
+    const { onChange, input } = renderTagsBox({
+      invalidTagText: 'Too short',
+      tagsValidation: (tags) => tags.filter((tag) => tag.length > 2)
+    })
+
+    typeAndPress(input, 'b', 'Tab')
+
+    expect(onChange).not.toHaveBeenCalled()
+    expect(input).toHaveProperty('value', 'b')
+    expect(screen.getByText(/Too short/)).toBeTruthy()
+  })
+
   it('shows no tooltip by default for a tag that fits', async () => {
     renderTagsBox()
 
@@ -178,14 +206,26 @@ describe('TagsBox', () => {
       expect(onChange).toHaveBeenCalledWith(['alpha', 'BETA', 'gamma'])
     })
 
-    it('validates an edit committed with Tab', () => {
+    it('keeps an invalid edit committed with Tab and explains why', () => {
       const { onChange, input } = renderTagsBox({
         isEditable: true,
+        invalidTagText: 'Too short',
         tagsValidation: (tags) => tags.filter((tag) => tag.length > 2)
       })
 
       fireEvent.click(screen.getByText('beta'))
       typeAndPress(input, 'b', 'Tab')
+
+      expect(onChange).not.toHaveBeenCalled()
+      expect(input).toHaveProperty('value', 'b')
+      expect(screen.getByText(/Too short/)).toBeTruthy()
+    })
+
+    it('does not remove other tags on Backspace in an emptied edit', () => {
+      const { onChange, input } = renderTagsBox({ isEditable: true })
+
+      fireEvent.click(screen.getByText('beta'))
+      typeAndPress(input, EMPTY_STRING, 'Backspace')
 
       expect(onChange).not.toHaveBeenCalled()
     })

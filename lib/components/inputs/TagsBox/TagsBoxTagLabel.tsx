@@ -39,7 +39,15 @@ function TagsBoxTagLabel(
   }, [tag])
 
   const truncatedTagTooltip = isTruncated ? tag : EMPTY_STRING
-  const tooltip = getTagTooltip ? getTagTooltip(tag) : truncatedTagTooltip
+  const tooltipData = getTagTooltip ? getTagTooltip(tag) : truncatedTagTooltip
+  // Tooltip renders strings as Markdown, but tags are typed or come from the
+  // URL, so a tag like `[x](https://…)` would become a live link
+  const tooltip =
+    typeof tooltipData === 'string' && tooltipData ? (
+      <span>{tooltipData}</span>
+    ) : (
+      tooltipData
+    )
 
   return (
     <Tooltip data={tooltip}>

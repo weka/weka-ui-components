@@ -63,8 +63,9 @@ export interface TagsBoxProps {
   isHighlighted?: boolean
   isScrolledInto?: boolean
   /**
-   * Tooltip shown when hovering a tag. Without it, a tag shows its text as a
-   * tooltip only when the text is cut off
+   * Tooltip shown when hovering a tag; a string is shown as plain text.
+   * Without it, a tag shows its text as a tooltip only when the text is cut
+   * off
    */
   getTagTooltip?: (tag: string) => ReactElement | string
   /**
@@ -77,7 +78,7 @@ export interface TagsBoxProps {
 function TagsBox({
   label,
   onChange,
-  value = [],
+  value,
   error,
   placeholder,
   wrapperClass = EMPTY_STRING,
@@ -162,8 +163,13 @@ function TagsBox({
       stopEditing()
       return
     }
-    const commitKeys = new Set([TAG_SEPARATOR, EVENT_KEYS.ENTER])
-    if (!commitKeys.has(event.key)) {
+    const isCommitKey =
+      event.key === TAG_SEPARATOR || event.key === EVENT_KEYS.ENTER
+    // Without this, react-select would take Tab over and clear the input, so
+    // an invalid tag would vanish instead of staying with its error. With
+    // nothing typed, Tab moves the focus as usual
+    const isTabWithText = event.key === EVENT_KEYS.TAB && !!editValue
+    if (!isCommitKey && !isTabWithText) {
       return
     }
     if (editValue) {
@@ -247,6 +253,9 @@ function TagsBox({
       <TagsBoxTagContext.Provider value={tagContext}>
         <CreatableSelect<TagOption, true>
           ref={selectRef}
+          // While a tag is edited, Backspace in its emptied text would
+          // remove the last tag
+          backspaceRemovesValue={editedTag === null}
           classNamePrefix='react-tagsbox'
           components={SELECT_COMPONENTS}
           inputValue={editValue}
