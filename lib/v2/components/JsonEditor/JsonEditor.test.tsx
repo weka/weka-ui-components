@@ -13,6 +13,7 @@ const SEVERITY_TOKEN = '{{severity}}'
 const SAMPLE_JSON = `{\n  "severity": "${SEVERITY_TOKEN}"\n}`
 const TOKEN_CLASS = 'template-token'
 const CONTENT_SELECTOR = '.cm-content'
+const EDITOR_SELECTOR = '.cm-editor'
 /** Longer than the 300 ms JSON lint delay, so a lint pass would have run. */
 const LINT_SETTLE_MS = 400
 
@@ -41,7 +42,9 @@ describe('JsonEditor - rendering', () => {
         value='{}'
       />
     )
-    expect(getByTestId('json-editor').querySelector('.cm-editor')).toBeTruthy()
+    expect(
+      getByTestId('json-editor').querySelector(EDITOR_SELECTOR)
+    ).toBeTruthy()
   })
 
   it('makes content non-editable when readOnly', () => {
@@ -89,6 +92,80 @@ describe('JsonEditor - value sync', () => {
       />
     )
     expect(onChange).not.toHaveBeenCalled()
+  })
+
+  describe('while the parent renders behind the typing', () => {
+    function renderTyped(initialValue: string) {
+      const onChange = vi.fn()
+      const result = render(
+        <JsonEditor
+          onChange={onChange}
+          value={initialValue}
+        />
+      )
+      const editor =
+        result.container.querySelector<HTMLElement>(EDITOR_SELECTOR)
+      const view = editor ? EditorView.findFromDOM(editor) : null
+      if (!view) {
+        throw new Error('no editor view')
+      }
+      return {
+        view,
+        type: (text: string) =>
+          view.dispatch({
+            changes: { from: view.state.doc.length, insert: text }
+          }),
+        renderValue: (nextValue: string) =>
+          result.rerender(
+            <JsonEditor
+              onChange={onChange}
+              value={nextValue}
+            />
+          )
+      }
+    }
+
+    it('keeps text typed after the value that arrives late', () => {
+      const { view, type, renderValue } = renderTyped('a')
+      type('b')
+      type('c')
+
+      renderValue('ab')
+
+      expect(view.state.doc.toString()).toBe('abc')
+    })
+
+    it('keeps the typed text once every late value has arrived', () => {
+      const { view, type, renderValue } = renderTyped('a')
+      type('b')
+      type('c')
+
+      renderValue('ab')
+      renderValue('abc')
+
+      expect(view.state.doc.toString()).toBe('abc')
+    })
+
+    it('loads a value it never reported, even with typed text still pending', () => {
+      const { view, type, renderValue } = renderTyped('a')
+      type('b')
+
+      renderValue('reset')
+
+      expect(view.state.doc.toString()).toBe('reset')
+    })
+
+    it('loads an earlier typed text the parent sends back after catching up', () => {
+      const { view, type, renderValue } = renderTyped('a')
+      type('b')
+      renderValue('ab')
+      type('c')
+      renderValue('abc')
+
+      renderValue('ab')
+
+      expect(view.state.doc.toString()).toBe('ab')
+    })
   })
 })
 
@@ -462,7 +539,7 @@ describe('JsonEditor - input limits', () => {
   }
 
   function viewOf(container: HTMLElement): EditorView | null {
-    const editor = container.querySelector<HTMLElement>('.cm-editor')
+    const editor = container.querySelector<HTMLElement>(EDITOR_SELECTOR)
     return editor ? EditorView.findFromDOM(editor) : null
   }
 
@@ -615,7 +692,7 @@ describe('JsonEditor - completion', () => {
 
   /** Types the start of "severity" where the list opened. */
   function typeQuery(container: HTMLElement) {
-    const editor = container.querySelector<HTMLElement>('.cm-editor')
+    const editor = container.querySelector<HTMLElement>(EDITOR_SELECTOR)
     const view = editor ? EditorView.findFromDOM(editor) : null
     view?.dispatch({
       changes: { from: 0, insert: 's' },
