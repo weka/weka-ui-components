@@ -1,12 +1,13 @@
 import type { TopConsumersColumn, TopConsumersItem } from './types'
 
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 
 import { LinkIcon } from '../../../icons'
 import { Chip } from '../../Chip'
 import { EmptyChartState } from '../../EmptyChartState'
 import { IconButton } from '../../IconButton'
 import { LoadingState, STATE_TYPES } from '../../LoadingState'
+import { MiniPagination } from '../../MiniPagination'
 
 import styles from './topConsumersWidget.module.scss'
 
@@ -14,12 +15,24 @@ const EMPTY_STATE_HEIGHT = 120
 const DEFAULT_EMPTY_MESSAGE = 'No data'
 const PERCENT = 100
 const BADGE_COLOR = 'var(--purple-700-300)'
-const LINK_ICON_SIZE = 20
+const LINK_ICON_SIZE = 18
 
-const topItems = (items: TopConsumersItem[], maxItems: number) =>
-  [...items]
-    .sort((first, second) => second.value - first.value)
-    .slice(0, maxItems)
+const byValueDesc = (items: TopConsumersItem[]) =>
+  [...items].sort((first, second) => second.value - first.value)
+
+/**
+ * The page shown, back on the first page whenever the items change (a new
+ * metric or range), so a switch never lands on a page the new list lacks.
+ */
+const usePage = (items: TopConsumersItem[]) => {
+  const [page, setPage] = useState(0)
+  const [pagedItems, setPagedItems] = useState(items)
+  if (pagedItems !== items) {
+    setPagedItems(items)
+    setPage(0)
+  }
+  return [page, setPage] as const
+}
 
 /**
  * The gradient is laid out across the whole track and revealed by the bar's
@@ -35,7 +48,7 @@ const barStyle = (value: number, max: number, fill: string) => {
   }
 }
 
-/** The footer describes the listed rows, so it only accompanies a rendered list. */
+/** The footer describes every ranked row, so it only accompanies a rendered list. */
 const hasShareFooter = (column: TopConsumersColumn, rowCount: number) =>
   rowCount > 0 &&
   !column.isLoading &&
@@ -51,9 +64,10 @@ export interface TopConsumersColumnCardProps {
 }
 
 /**
- * One ranked list: title (plus optional tag), up to `maxItems` rows with a
- * horizontal bar scaled to the largest value, and a "Top N = X% of …" footer
- * when the column knows its share of the total.
+ * One ranked list: title (plus optional tag and quick link), `maxItems` rows
+ * per page with chevrons to page through the rest, each with a horizontal bar
+ * scaled to the largest value, and a "Top N = X% of …" footer for all N
+ * ranked rows when the column knows their share of the total.
  */
 export function TopConsumersColumnCard({
   column,
@@ -61,13 +75,14 @@ export function TopConsumersColumnCard({
   maxItems,
   dataTestId
 }: Readonly<TopConsumersColumnCardProps>) {
-  const rows = useMemo(
-    () => topItems(column.items, maxItems),
-    [column.items, maxItems]
-  )
-  const max = rows[0]?.value ?? 0
+  const ranked = useMemo(() => byValueDesc(column.items), [column.items])
+  const [page, setPage] = usePage(column.items)
+  const pageCount = Math.max(1, Math.ceil(ranked.length / maxItems))
+  const rows = ranked.slice(page * maxItems, (page + 1) * maxItems)
+  const max = ranked[0]?.value ?? 0
   const fill = `linear-gradient(90deg, ${gradient.start} 0%, ${gradient.end} 100%)`
-  const showFooter = hasShareFooter(column, rows.length)
+  const showFooter = hasShareFooter(column, ranked.length)
+  const showList = !column.isLoading && !column.isError && rows.length > 0
 
   const renderBody = () => {
     if (column.isLoading) {
@@ -132,36 +147,45 @@ export function TopConsumersColumnCard({
     >
       <header className={styles.cardHeader}>
         <h3 className={styles.cardTitle}>{column.title}</h3>
-        <div className={styles.cardHeaderActions}>
-          {column.badge ? (
-            <Chip
-              borderColor={BADGE_COLOR}
-              extraClass={styles.badge}
-              textColor={BADGE_COLOR}
-            >
-              {column.badge}
-            </Chip>
-          ) : null}
-          {column.onNavigate ? (
-            <IconButton
-              ariaLabel={column.navigateLabel ?? `Open ${column.title}`}
-              dataTestId={dataTestId ? `${dataTestId}-link` : undefined}
-              onClick={column.onNavigate}
-              small
-            >
-              <LinkIcon
-                height={LINK_ICON_SIZE}
-                width={LINK_ICON_SIZE}
-              />
-            </IconButton>
-          ) : null}
-        </div>
+        {column.badge ? (
+          <Chip
+            borderColor={BADGE_COLOR}
+            extraClass={styles.badge}
+            textColor={BADGE_COLOR}
+          >
+            {column.badge}
+          </Chip>
+        ) : null}
+        {column.onNavigate ? (
+          <IconButton
+            ariaLabel={column.navigateLabel ?? `Open ${column.title}`}
+            dataTestId={dataTestId ? `${dataTestId}-link` : undefined}
+            onClick={column.onNavigate}
+            small
+          >
+            <LinkIcon
+              height={LINK_ICON_SIZE}
+              width={LINK_ICON_SIZE}
+            />
+          </IconButton>
+        ) : null}
+        {showList ? (
+          <div className={styles.pager}>
+            <MiniPagination
+              currentPage={page}
+              onNextPage={() => setPage(page + 1)}
+              onPrevPage={() => setPage(page - 1)}
+              totalPages={pageCount}
+            />
+          </div>
+        ) : null}
       </header>
       <div className={styles.body}>{renderBody()}</div>
       {showFooter ? (
         <p className={styles.footer}>
-          Top {rows.length} = {Math.round((column.shareOfTotal ?? 0) * PERCENT)}
-          % of {column.shareLabel}
+          Top {ranked.length} ={' '}
+          {Math.round((column.shareOfTotal ?? 0) * PERCENT)}% of{' '}
+          {column.shareLabel}
         </p>
       ) : null}
     </section>

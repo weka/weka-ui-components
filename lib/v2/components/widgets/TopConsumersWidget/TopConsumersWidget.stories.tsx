@@ -50,7 +50,7 @@ const SHARES = { filesystems: 0.85, clients: 0.5, buckets: 0.92 }
 
 const filesystems: TopConsumersColumn = {
   key: 'filesystems',
-  title: 'Top Filesystems',
+  title: 'Filesystems',
   items: FILESYSTEM_ROWS.map(({ name, gb }) => ({ name, value: toBytes(gb) })),
   formatValue: formatThroughput,
   shareOfTotal: SHARES.filesystems,
@@ -60,7 +60,7 @@ const filesystems: TopConsumersColumn = {
 
 const clients: TopConsumersColumn = {
   key: 'clients',
-  title: 'Top Clients',
+  title: 'Clients',
   items: CLIENT_ROWS.map(({ name, gb }) => ({ name, value: toBytes(gb) })),
   formatValue: formatThroughput,
   shareOfTotal: SHARES.clients,
@@ -69,7 +69,7 @@ const clients: TopConsumersColumn = {
 
 const buckets: TopConsumersColumn = {
   key: 'buckets',
-  title: 'Top S3 Buckets',
+  title: 'S3 Buckets',
   badge: 'NEW',
   items: BUCKET_ROWS.map(({ name, requests, gb }) => ({
     name,

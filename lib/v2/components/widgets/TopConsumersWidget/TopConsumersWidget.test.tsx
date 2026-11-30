@@ -17,6 +17,8 @@ const SHARE_PERCENT = 85
 const HALF_SHARE = 0.5
 const COLUMN_COUNT = 3
 const REQUESTS = 3478
+const PAGE_ROWS = 4
+const RANKED = 5
 
 const formatValue = (value: number) => `${value} units`
 
@@ -61,7 +63,49 @@ describe('TopConsumersWidget', () => {
     expect(onMetricChange).toHaveBeenCalledWith(TOP_CONSUMERS_METRICS.IOPS)
   })
 
-  it('lists rows sorted descending, capped at maxItems, with formatted values', () => {
+  it('shows the short metric labels and keeps the full names accessible', () => {
+    renderWidget()
+
+    expect(
+      within(screen.getByRole('group', { name: 'Metric' }))
+        .getAllByRole('button')
+        .map((button) => [
+          button.getAttribute('aria-label'),
+          button.textContent
+        ])
+    ).toEqual([
+      ['Throughput', 'Tput'],
+      ['IOPS', 'IOPS'],
+      ['Latency', 'Lat']
+    ])
+  })
+
+  it('pages through the rows maxItems at a time with the chevrons', () => {
+    const items = Array.from({ length: RANKED }, (_, index) => ({
+      name: `entity-${index}`,
+      value: RANKED - index
+    }))
+    renderWidget([column({ items, shareOfTotal: SHARE, shareLabel: 'all' })])
+    const card = screen.getByTestId(`${WIDGET_TEST_ID}-filesystems`)
+
+    expect(within(card).getAllByRole('listitem')).toHaveLength(PAGE_ROWS)
+    expect(
+      within(card).getByRole('button', { name: 'Previous page' })
+    ).toBeDisabled()
+
+    fireEvent.click(within(card).getByRole('button', { name: 'Next page' }))
+
+    expect(within(card).getAllByRole('listitem')).toHaveLength(1)
+    expect(within(card).getByText('entity-4')).toBeInTheDocument()
+    expect(
+      within(card).getByRole('button', { name: 'Next page' })
+    ).toBeDisabled()
+    expect(
+      within(card).getByText(`Top ${RANKED} = ${SHARE_PERCENT}% of all`)
+    ).toBeInTheDocument()
+  })
+
+  it('lists rows sorted descending, maxItems per page, with formatted values', () => {
     renderWidget([column()], { maxItems: 2 })
 
     const rows = within(
@@ -164,7 +208,8 @@ describe('TopConsumersWidget', () => {
     expect(onNavigate).toHaveBeenCalledTimes(1)
     expect(
       within(screen.getByTestId(`${WIDGET_TEST_ID}-plain`)).queryByRole(
-        'button'
+        'button',
+        { name: /^Open/ }
       )
     ).not.toBeInTheDocument()
   })

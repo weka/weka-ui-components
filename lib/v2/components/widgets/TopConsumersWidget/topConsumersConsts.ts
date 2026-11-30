@@ -18,6 +18,16 @@ export const TOP_CONSUMERS_METRIC_NAMES: Record<TopConsumersMetric, string> = {
   [TOP_CONSUMERS_METRICS.LATENCY]: 'Latency'
 }
 
+/** The toggle's visible labels, as the design writes them; the full names stay the accessible names. */
+export const TOP_CONSUMERS_METRIC_SHORT_NAMES: Record<
+  TopConsumersMetric,
+  string
+> = {
+  [TOP_CONSUMERS_METRICS.THROUGHPUT]: 'Tput',
+  [TOP_CONSUMERS_METRICS.IOPS]: 'IOPS',
+  [TOP_CONSUMERS_METRICS.LATENCY]: 'Lat'
+}
+
 /** Ordered as the toggle reads: throughput, IOPS, latency. */
 export const TOP_CONSUMERS_METRIC_ORDER: TopConsumersMetric[] = [
   TOP_CONSUMERS_METRICS.THROUGHPUT,
