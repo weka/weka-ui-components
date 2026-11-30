@@ -182,6 +182,7 @@
     "ace-builds": "^1.44.0",
     "brace-expansion@^2.0.2": "^2.1.7",
     "browserslist": "^4.28.7",
+    "eslint-plugin-sonarjs/typescript": "^5.9.3",
     "fast-uri": "^3.1.6",
     "glob@^10.2.2": "^14.0.2",
     "glob@^10.3.10": "^14.0.2",
