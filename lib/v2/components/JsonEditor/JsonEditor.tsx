@@ -37,6 +37,13 @@ import styles from './jsonEditor.module.scss'
 
 const DEFAULT_FONT_SIZE_PX = 14
 
+/**
+ * Caps the texts kept while waiting for the parent to pass them back as `value`,
+ * so a parent that never passes them back does not grow the list forever. A
+ * parent further behind than this loses the newest typing, as before the list.
+ */
+const MAX_UNCONFIRMED_REPORTS = 100
+
 export interface JsonEditorProps {
   value: string
   onChange?: (value: string) => void
@@ -122,6 +129,13 @@ export const JsonEditor = forwardRef<
   completionSourceRef.current = completionSource
   cursorHandlerRef.current = onCursorActivity
 
+  /**
+   * Texts reported through `onChange` that have not come back as `value` yet.
+   * A parent that renders slower than keys arrive passes these back after the
+   * editor has moved on, and loading one would drop the keys typed since.
+   */
+  const unconfirmedReportsRef = useRef<string[]>([])
+
   const readOnlyCompartment = useRef(new Compartment())
   const decorationsCompartment = useRef(new Compartment())
   const layoutCompartment = useRef(new Compartment())
@@ -162,7 +176,16 @@ export const JsonEditor = forwardRef<
         if (isValueSync) {
           return
         }
-        onChangeRef.current?.(update.state.doc.toString())
+        const onChangeHandler = onChangeRef.current
+        if (!onChangeHandler) {
+          return
+        }
+        const text = update.state.doc.toString()
+        unconfirmedReportsRef.current = [
+          ...unconfirmedReportsRef.current,
+          text
+        ].slice(-MAX_UNCONFIRMED_REPORTS)
+        onChangeHandler(text)
       })
     ]
     const view = new EditorView({
@@ -219,6 +242,15 @@ export const JsonEditor = forwardRef<
       return
     }
     const current = view.state.doc.toString()
+    const reports = unconfirmedReportsRef.current
+    // The parent renders its latest state, so once it holds the editor's text no
+    // older report can still arrive, even one equal to a later `value`.
+    const reportIndex = current === value ? -1 : reports.indexOf(value)
+    if (reportIndex !== -1) {
+      unconfirmedReportsRef.current = reports.slice(reportIndex + 1)
+      return
+    }
+    unconfirmedReportsRef.current = []
     if (current !== value) {
       view.dispatch({
         changes: { from: 0, to: current.length, insert: value },
