@@ -18,10 +18,10 @@ const testId = (
 ): string | undefined => (dataTestId ? `${dataTestId}-${suffix}` : undefined)
 
 /**
- * A boxed "Top Consumers" widget: a title with the metric picker (Tput / IOPS /
- * Lat) over one ranked card per entity kind — e.g. filesystems, clients, S3
- * buckets — set side by side with a divider between them, each a top-N list
- * with horizontal gradient bars.
+ * A boxed "Top Consumers" widget: a title with the metric picker (Throughput /
+ * IOPS / Latency) over one ranked card per entity kind — e.g. filesystems,
+ * clients, S3 buckets — set side by side with a divider between them, each a
+ * top-N list with horizontal gradient bars.
  * Prop-only and controlled: the caller owns the selected metric and supplies
  * every column's rows, formatter and state for that metric; the widget owns
  * layout, per-card states and the footer. Cards stack below a tablet width.

@@ -63,23 +63,6 @@ describe('TopConsumersWidget', () => {
     expect(onMetricChange).toHaveBeenCalledWith(TOP_CONSUMERS_METRICS.IOPS)
   })
 
-  it('shows the short metric labels and keeps the full names accessible', () => {
-    renderWidget()
-
-    expect(
-      within(screen.getByRole('group', { name: 'Metric' }))
-        .getAllByRole('button')
-        .map((button) => [
-          button.getAttribute('aria-label'),
-          button.textContent
-        ])
-    ).toEqual([
-      ['Throughput', 'Tput'],
-      ['IOPS', 'IOPS'],
-      ['Latency', 'Lat']
-    ])
-  })
-
   it('pages through the rows maxItems at a time with the chevrons', () => {
     const items = Array.from({ length: RANKED }, (_, index) => ({
       name: `entity-${index}`,
@@ -103,6 +86,32 @@ describe('TopConsumersWidget', () => {
     expect(
       within(card).getByText(`Top ${RANKED} = ${SHARE_PERCENT}% of all`)
     ).toBeInTheDocument()
+  })
+
+  it('keeps a page in range when maxItems grows', () => {
+    const items = Array.from({ length: RANKED }, (_, index) => ({
+      name: `entity-${index}`,
+      value: RANKED - index
+    }))
+    const { rerender } = renderWidget([column({ items })], { maxItems: 2 })
+    const card = () => screen.getByTestId(`${WIDGET_TEST_ID}-filesystems`)
+    fireEvent.click(within(card()).getByRole('button', { name: 'Next page' }))
+    fireEvent.click(within(card()).getByRole('button', { name: 'Next page' }))
+
+    rerender(
+      <TopConsumersWidget
+        columns={[column({ items })]}
+        dataTestId={WIDGET_TEST_ID}
+        maxItems={PAGE_ROWS}
+        metric={TOP_CONSUMERS_METRICS.THROUGHPUT}
+        onMetricChange={vi.fn()}
+      />
+    )
+
+    expect(within(card()).getAllByRole('listitem')).toHaveLength(1)
+    expect(
+      within(card()).getByRole('button', { name: 'Previous page' })
+    ).toBeEnabled()
   })
 
   it('lists rows sorted descending, maxItems per page, with formatted values', () => {

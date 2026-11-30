@@ -78,7 +78,9 @@ export function TopConsumersColumnCard({
   const ranked = useMemo(() => byValueDesc(column.items), [column.items])
   const [page, setPage] = usePage(column.items)
   const pageCount = Math.max(1, Math.ceil(ranked.length / maxItems))
-  const rows = ranked.slice(page * maxItems, (page + 1) * maxItems)
+  // Clamped, so a larger maxItems never leaves the card past its last page.
+  const shownPage = Math.min(page, pageCount - 1)
+  const rows = ranked.slice(shownPage * maxItems, (shownPage + 1) * maxItems)
   const max = ranked[0]?.value ?? 0
   const fill = `linear-gradient(90deg, ${gradient.start} 0%, ${gradient.end} 100%)`
   const showFooter = hasShareFooter(column, ranked.length)
@@ -172,9 +174,9 @@ export function TopConsumersColumnCard({
         {showList ? (
           <div className={styles.pager}>
             <MiniPagination
-              currentPage={page}
-              onNextPage={() => setPage(page + 1)}
-              onPrevPage={() => setPage(page - 1)}
+              currentPage={shownPage}
+              onNextPage={() => setPage(shownPage + 1)}
+              onPrevPage={() => setPage(shownPage - 1)}
               totalPages={pageCount}
             />
           </div>

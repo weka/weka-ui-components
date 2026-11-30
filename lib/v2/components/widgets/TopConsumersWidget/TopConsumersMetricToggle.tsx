@@ -2,7 +2,6 @@ import clsx from 'clsx'
 
 import {
   TOP_CONSUMERS_METRIC_NAMES,
-  TOP_CONSUMERS_METRIC_SHORT_NAMES,
   type TopConsumersMetric
 } from './topConsumersConsts'
 
@@ -19,9 +18,7 @@ interface TopConsumersMetricToggleProps {
 
 /**
  * The design system's small picker-slider (20px, 2px 4px padding), the same
- * control the tenant Overview widgets use for their metric switch. It shows
- * the short labels (Tput / IOPS / Lat) and keeps the full names as each
- * button's accessible name.
+ * control the tenant Overview widgets use for their metric switch.
  */
 export function TopConsumersMetricToggle({
   value,
@@ -39,7 +36,6 @@ export function TopConsumersMetricToggle({
       {options.map((metric) => (
         <button
           key={metric}
-          aria-label={TOP_CONSUMERS_METRIC_NAMES[metric]}
           aria-pressed={metric === value}
           data-testid={dataTestId ? `${dataTestId}-${metric}` : undefined}
           onClick={() => onChange(metric)}
@@ -49,7 +45,7 @@ export function TopConsumersMetricToggle({
             metric === value && styles.pickerActive
           )}
         >
-          {TOP_CONSUMERS_METRIC_SHORT_NAMES[metric]}
+          {TOP_CONSUMERS_METRIC_NAMES[metric]}
         </button>
       ))}
     </div>
