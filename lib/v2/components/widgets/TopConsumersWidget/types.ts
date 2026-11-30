@@ -42,7 +42,7 @@ export interface TopConsumersWidgetProps {
   title?: string
   /** Toggle entries; defaults to throughput, IOPS, latency. */
   metrics?: TopConsumersMetric[]
-  /** Rows per card after sorting descending. Defaults to 5. */
+  /** Rows per card page after sorting descending; chevrons page through the rest. Defaults to 4. */
   maxItems?: number
   dataTestId?: string
 }

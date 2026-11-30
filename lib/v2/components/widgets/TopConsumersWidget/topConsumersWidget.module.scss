@@ -1,27 +1,39 @@
 @use '../../../styles/colors' as *;
 
+// One boxed widget: a header row over the cards, which sit side by side in the
+// box with a divider between them rather than each in its own frame.
 .widget {
   container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  box-sizing: border-box;
   width: 100%;
   height: 100%;
   min-width: 0;
+  padding: 0 12px 12px;
+  overflow: hidden;
+  background: var(--ld-container-bg);
+  border: 1px solid var(--gray-300-700);
 }
 
 .header {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  box-sizing: border-box;
+  height: 44px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--gray-300-700);
 }
 
 .title {
   margin: 0;
   font-size: 16px;
   font-weight: 700;
-  line-height: 24px;
+  line-height: 19.2px;
   color: var(--text-primary);
 }
 
@@ -33,7 +45,7 @@
   height: 20px;
   padding: 2px 4px;
   border-radius: 4px;
-  background: var(--gray-250-750);
+  background: var(--gray-200-800);
 }
 
 .pickerOption {
@@ -65,53 +77,75 @@
   color: $gray-0;
 }
 
+// 48px between cards, with the 2px divider centred in it (inset 4px top and
+// bottom), as the design's 10px gap + 28px spacer + 10px gap.
 .cards {
   display: grid;
   flex: 1;
   grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
   grid-auto-flow: column;
-  gap: 24px;
+  gap: 24px 48px;
   min-height: 0;
 }
 
-@container (max-width: 720px) {
-  .cards {
-    grid-auto-flow: row;
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 .card {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 0 16px 12px;
-  background: var(--ld-container-bg);
-  border: 1px solid var(--gray-300-700);
-  box-shadow: 0 0 16px 4px var(--ld-shadow-v2);
+  padding: 0 8px;
+
+  & + &::before {
+    content: '';
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: -25px;
+    width: 2px;
+    background: var(--gray-400-600);
+  }
+}
+
+// Stacked, the cards keep their full height and scroll inside the box rather
+// than squeezing their rows into one another.
+@container (max-width: 720px) {
+  .cards {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .card {
+    flex-shrink: 0;
+  }
+
+  .card + .card::before {
+    inset: -13px 8px auto;
+    width: auto;
+    height: 2px;
+  }
 }
 
 .cardHeader {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
+  box-sizing: border-box;
   height: 44px;
-  border-bottom: 1px solid var(--gray-300-700);
+  padding: 0 4px 8px;
 }
 
-.cardHeaderActions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+.pager {
+  margin-left: auto;
 }
 
 .cardTitle {
   margin: 0;
   font-size: 14px;
   font-weight: 700;
-  line-height: 20px;
+  line-height: 19.2px;
   color: var(--text-primary);
 }
 
@@ -130,20 +164,23 @@
 
 .rows {
   display: flex;
-  flex: 1;
   flex-direction: column;
-  justify-content: space-evenly;
-  gap: 10px;
   margin: 0;
-  padding: 8px 0 0;
+  padding: 0;
   list-style: none;
 }
 
+// Each row is 44px with the label and bar pushed to its bottom, so the rows
+// keep the design's rhythm whatever the card's height.
 .row {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  justify-content: flex-end;
+  gap: 2px;
+  box-sizing: border-box;
+  height: 44px;
   min-width: 0;
+  padding-bottom: 10px;
 }
 
 .rowHeader {
@@ -151,13 +188,14 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
+  padding: 0 8px;
 }
 
 .name {
   overflow: hidden;
   min-width: 0;
   font-size: 12px;
-  line-height: 16px;
+  line-height: 13.2px;
   color: var(--gray-800-200);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -167,8 +205,8 @@
   flex-shrink: 0;
   font-size: 12px;
   font-weight: 700;
-  line-height: 16px;
-  color: var(--text-primary);
+  line-height: 13.2px;
+  color: var(--gray-900-100);
 }
 
 .track {
@@ -191,7 +229,8 @@
 }
 
 .footer {
-  margin: 8px 0 0;
+  margin: 0;
+  padding: 6px 8px 2px;
   font-size: 14px;
   font-weight: 400;
   line-height: 18px;

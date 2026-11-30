@@ -17,6 +17,8 @@ const SHARE_PERCENT = 85
 const HALF_SHARE = 0.5
 const COLUMN_COUNT = 3
 const REQUESTS = 3478
+const PAGE_ROWS = 4
+const RANKED = 5
 
 const formatValue = (value: number) => `${value} units`
 
@@ -61,7 +63,58 @@ describe('TopConsumersWidget', () => {
     expect(onMetricChange).toHaveBeenCalledWith(TOP_CONSUMERS_METRICS.IOPS)
   })
 
-  it('lists rows sorted descending, capped at maxItems, with formatted values', () => {
+  it('pages through the rows maxItems at a time with the chevrons', () => {
+    const items = Array.from({ length: RANKED }, (_, index) => ({
+      name: `entity-${index}`,
+      value: RANKED - index
+    }))
+    renderWidget([column({ items, shareOfTotal: SHARE, shareLabel: 'all' })])
+    const card = screen.getByTestId(`${WIDGET_TEST_ID}-filesystems`)
+
+    expect(within(card).getAllByRole('listitem')).toHaveLength(PAGE_ROWS)
+    expect(
+      within(card).getByRole('button', { name: 'Previous page' })
+    ).toBeDisabled()
+
+    fireEvent.click(within(card).getByRole('button', { name: 'Next page' }))
+
+    expect(within(card).getAllByRole('listitem')).toHaveLength(1)
+    expect(within(card).getByText('entity-4')).toBeInTheDocument()
+    expect(
+      within(card).getByRole('button', { name: 'Next page' })
+    ).toBeDisabled()
+    expect(
+      within(card).getByText(`Top ${RANKED} = ${SHARE_PERCENT}% of all`)
+    ).toBeInTheDocument()
+  })
+
+  it('keeps a page in range when maxItems grows', () => {
+    const items = Array.from({ length: RANKED }, (_, index) => ({
+      name: `entity-${index}`,
+      value: RANKED - index
+    }))
+    const { rerender } = renderWidget([column({ items })], { maxItems: 2 })
+    const card = () => screen.getByTestId(`${WIDGET_TEST_ID}-filesystems`)
+    fireEvent.click(within(card()).getByRole('button', { name: 'Next page' }))
+    fireEvent.click(within(card()).getByRole('button', { name: 'Next page' }))
+
+    rerender(
+      <TopConsumersWidget
+        columns={[column({ items })]}
+        dataTestId={WIDGET_TEST_ID}
+        maxItems={PAGE_ROWS}
+        metric={TOP_CONSUMERS_METRICS.THROUGHPUT}
+        onMetricChange={vi.fn()}
+      />
+    )
+
+    expect(within(card()).getAllByRole('listitem')).toHaveLength(1)
+    expect(
+      within(card()).getByRole('button', { name: 'Previous page' })
+    ).toBeEnabled()
+  })
+
+  it('lists rows sorted descending, maxItems per page, with formatted values', () => {
     renderWidget([column()], { maxItems: 2 })
 
     const rows = within(
@@ -164,7 +217,8 @@ describe('TopConsumersWidget', () => {
     expect(onNavigate).toHaveBeenCalledTimes(1)
     expect(
       within(screen.getByTestId(`${WIDGET_TEST_ID}-plain`)).queryByRole(
-        'button'
+        'button',
+        { name: /^Open/ }
       )
     ).not.toBeInTheDocument()
   })
