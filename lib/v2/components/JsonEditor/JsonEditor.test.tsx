@@ -115,6 +115,13 @@ describe('JsonEditor - value sync', () => {
           view.dispatch({
             changes: { from: view.state.doc.length, insert: text }
           }),
+        eraseLast: () =>
+          view.dispatch({
+            changes: {
+              from: view.state.doc.length - 1,
+              to: view.state.doc.length
+            }
+          }),
         renderValue: (nextValue: string) =>
           result.rerender(
             <JsonEditor
@@ -141,6 +148,18 @@ describe('JsonEditor - value sync', () => {
       type('c')
 
       renderValue('ab')
+      renderValue('abc')
+
+      expect(view.state.doc.toString()).toBe('abc')
+    })
+
+    it('loads an earlier typed text the parent sends after rendering the current one', () => {
+      const { view, type, eraseLast, renderValue } = renderTyped('a')
+      type('b')
+      type('c')
+      eraseLast()
+      renderValue('ab')
+
       renderValue('abc')
 
       expect(view.state.doc.toString()).toBe('abc')

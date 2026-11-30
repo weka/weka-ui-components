@@ -241,14 +241,16 @@ export const JsonEditor = forwardRef<
     if (!view) {
       return
     }
+    const current = view.state.doc.toString()
     const reports = unconfirmedReportsRef.current
-    const reportIndex = reports.indexOf(value)
+    // The parent renders its latest state, so once it holds the editor's text no
+    // older report can still arrive, even one equal to a later `value`.
+    const reportIndex = current === value ? -1 : reports.indexOf(value)
     if (reportIndex !== -1) {
       unconfirmedReportsRef.current = reports.slice(reportIndex + 1)
       return
     }
     unconfirmedReportsRef.current = []
-    const current = view.state.doc.toString()
     if (current !== value) {
       view.dispatch({
         changes: { from: 0, to: current.length, insert: value },
