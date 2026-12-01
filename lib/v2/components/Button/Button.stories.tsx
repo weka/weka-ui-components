@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react'
 import { NOOP } from '#v2/utils/consts'
 
 import { DownloadIcon } from '../../icons'
-import { Button } from './Button'
+import { Button, BUTTON_VARIANTS } from './Button'
 
 const meta: Meta<typeof Button> = {
   title: 'v2/Button',
@@ -59,7 +59,7 @@ export const WithSizedIcon: Story = {
     children: 'Download',
     Icon: DownloadIcon,
     iconSize: 14,
-    variant: 'secondary',
+    variant: BUTTON_VARIANTS.SECONDARY,
     onClick: NOOP
   }
 }
