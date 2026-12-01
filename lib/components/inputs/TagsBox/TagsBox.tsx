@@ -272,6 +272,9 @@ function TagsBox({
           // While a tag is edited, Backspace in its emptied text would
           // remove the last tag
           backspaceRemovesValue={editedTag === null}
+          // On touch devices react-select blurs the input after a selection,
+          // and the blur would cancel an edit whose commit was rejected
+          blurInputOnSelect={false}
           classNamePrefix='react-tagsbox'
           closeMenuOnSelect={false}
           components={SELECT_COMPONENTS}
