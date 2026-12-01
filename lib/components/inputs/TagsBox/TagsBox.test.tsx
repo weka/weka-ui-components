@@ -213,6 +213,18 @@ describe('TagsBox editing', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  it('switches the edit to another clicked tag', async () => {
+    const { input } = renderTagsBox({ isEditable: true })
+
+    fireEvent.click(screen.getByText('alpha'))
+    const isFocusMoved = fireEvent.mouseDown(screen.getByText('beta'))
+    fireEvent.click(screen.getByText('beta'))
+
+    expect(isFocusMoved).toBe(false)
+    await waitFor(() => expect(input).toHaveProperty('value', 'beta'))
+    expect(screen.getByText('alpha')).toBeTruthy()
+  })
+
   it('lets a tap on a tag start editing', () => {
     renderTagsBox({ isEditable: true })
 

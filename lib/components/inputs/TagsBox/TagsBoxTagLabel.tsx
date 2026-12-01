@@ -18,6 +18,11 @@ function stopPropagation(event: SyntheticEvent) {
   event.stopPropagation()
 }
 
+function keepInputFocus(event: SyntheticEvent) {
+  event.preventDefault()
+  event.stopPropagation()
+}
+
 /**
  * Shows the tag's tooltip and starts editing the tag on click. Without a
  * custom tooltip, the tag text is shown only when it is cut off
@@ -78,8 +83,10 @@ function TagsBoxTagLabel(
           }
         })}
         // react-select prevents the default of mousedown and touchend on its
-        // control, which would cancel the click or tap that starts editing
-        onMouseDown={isEditable ? stopPropagation : undefined}
+        // control, which would cancel the click or tap that starts editing.
+        // Keeping the focus in the input on mousedown stops a blur from
+        // canceling another tag's edit and moving this tag before the click
+        onMouseDown={isEditable ? keepInputFocus : undefined}
         onTouchEnd={isEditable ? stopPropagation : undefined}
       >
         <components.MultiValueLabel {...props} />
