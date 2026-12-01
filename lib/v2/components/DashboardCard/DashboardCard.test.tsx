@@ -207,4 +207,13 @@ describe('DashboardCard', () => {
       expect(screen.getByTestId(TEST_ID).className).not.toMatch(/fillHeight/)
     })
   })
+
+  it('adds extraClass to the card', () => {
+    render(
+      <DashboardCard
+        {...createProps({ dataTestId: TEST_ID, extraClass: 'custom-card' })}
+      />
+    )
+    expect(screen.getByTestId(TEST_ID)).toHaveClass('custom-card')
+  })
 })

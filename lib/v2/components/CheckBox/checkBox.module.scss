@@ -13,3 +13,14 @@
   cursor: not-allowed;
   opacity: 0.4;
 }
+
+.labelled {
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.label {
+  font-size: 14px;
+  color: var(--text-primary);
+  user-select: none;
+}

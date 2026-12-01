@@ -37,6 +37,7 @@ export interface DashboardCardProps {
    * the fixed height by leaving this off.
    */
   fillHeight?: boolean
+  extraClass?: string
 }
 
 const MAX_DISPLAY_COUNT = 99
@@ -56,7 +57,8 @@ export function DashboardCard({
   dataTestId,
   fitContent = false,
   frameless = false,
-  fillHeight = false
+  fillHeight = false,
+  extraClass
 }: Readonly<DashboardCardProps>) {
   const getDisplayCount = (): string | null => {
     if (typeof count === 'number' && count > 0) {
@@ -69,11 +71,15 @@ export function DashboardCard({
   return (
     <div
       data-testid={dataTestId}
-      className={clsx(styles.card, {
-        [styles.fitContent]: fitContent,
-        [styles.frameless]: frameless,
-        [styles.fillHeight]: fillHeight
-      })}
+      className={clsx(
+        styles.card,
+        {
+          [styles.fitContent]: fitContent,
+          [styles.frameless]: frameless,
+          [styles.fillHeight]: fillHeight
+        },
+        extraClass
+      )}
     >
       <div className={styles.headerContainer}>
         <div className={styles.titleBlock}>

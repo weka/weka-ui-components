@@ -54,6 +54,20 @@ describe('SectionMessage', () => {
     expect(screen.getByText('Careful')).toBeInTheDocument()
   })
 
+  it('marks the error variant so its icon and label take the error color', () => {
+    const { container } = render(
+      <SectionMessage
+        label='Blocked'
+        message='The node cannot join the cluster'
+        variant={SECTION_MESSAGE_VARIANTS.ERROR}
+      />
+    )
+
+    expect(container.firstElementChild).toHaveClass('error')
+    expect(container.querySelector('svg')).toBeInTheDocument()
+    expect(screen.getByText('Blocked')).toBeInTheDocument()
+  })
+
   it('renders the message in compact mode', () => {
     render(
       <SectionMessage
