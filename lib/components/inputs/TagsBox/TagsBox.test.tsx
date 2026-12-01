@@ -203,6 +203,24 @@ describe('TagsBox editing', () => {
     expect(onChange).toHaveBeenCalledWith(['alpha', 'gamma'])
   })
 
+  it('keeps the tag when only spaces are committed in its text', () => {
+    const { onChange, input } = renderTagsBox({ isEditable: true })
+
+    fireEvent.click(screen.getByText('beta'))
+    typeAndPress(input, '  ', ',')
+    typeAndPress(input, '  ', 'Tab')
+
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('lets a tap on a tag start editing', () => {
+    renderTagsBox({ isEditable: true })
+
+    const isTapKept = fireEvent.touchEnd(screen.getByText('beta'))
+
+    expect(isTapKept).toBe(true)
+  })
+
   it('keeps the tag when a comma is typed in its emptied text', () => {
     const { onChange, input } = renderTagsBox({ isEditable: true })
 

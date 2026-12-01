@@ -1,5 +1,5 @@
 import type { TagOption } from './tagsBoxTagContext'
-import type { KeyboardEvent } from 'react'
+import type { KeyboardEvent, SyntheticEvent } from 'react'
 import type { MultiValueGenericProps } from 'react-select'
 
 import { useEffect, useRef, useState } from 'react'
@@ -13,6 +13,10 @@ import Tooltip from '../../Tooltip'
 import { useTagsBoxTagContext } from './tagsBoxTagContext'
 
 const RESIZE_EVENT = 'resize'
+
+function stopPropagation(event: SyntheticEvent) {
+  event.stopPropagation()
+}
 
 /**
  * Shows the tag's tooltip and starts editing the tag on click. Without a
@@ -73,11 +77,10 @@ function TagsBoxTagLabel(
             }
           }
         })}
-        // react-select prevents the default of mousedown on its control,
-        // which would cancel the click that starts editing
-        onMouseDown={
-          isEditable ? (event) => event.stopPropagation() : undefined
-        }
+        // react-select prevents the default of mousedown and touchend on its
+        // control, which would cancel the click or tap that starts editing
+        onMouseDown={isEditable ? stopPropagation : undefined}
+        onTouchEnd={isEditable ? stopPropagation : undefined}
       >
         <components.MultiValueLabel {...props} />
       </div>

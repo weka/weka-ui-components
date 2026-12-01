@@ -15,7 +15,7 @@ describe('insertTags', () => {
     expect(insertTags(['a', 'b', 'c'], 'x', 1, 1)).toEqual(['a', 'x', 'c'])
   })
 
-  it('trims pasted tags', () => {
+  it('removes spaces around commas in pasted tags', () => {
     expect(insertTags(['a'], 'b, c', 1)).toEqual(['a', 'b', 'c'])
   })
 
@@ -25,7 +25,11 @@ describe('insertTags', () => {
 })
 
 describe('splitTags', () => {
-  it('trims tags and drops empty ones', () => {
-    expect(splitTags(' +error, -debug ,, ')).toEqual(['+error', '-debug'])
+  it('removes spaces around commas and drops blank tags', () => {
+    expect(splitTags('+error, -debug ,, ')).toEqual(['+error', '-debug'])
+  })
+
+  it('keeps the spaces of a single tag', () => {
+    expect(splitTags(' error ')).toEqual([' error '])
   })
 })
