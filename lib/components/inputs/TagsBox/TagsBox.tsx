@@ -167,13 +167,15 @@ function TagsBox({
     }
     const isCommitKey =
       event.key === TAG_SEPARATOR || event.key === EVENT_KEYS.ENTER
+    const isTab = event.key === EVENT_KEYS.TAB && !event.shiftKey
+    if (!isCommitKey && !isTab) {
+      return
+    }
+    const hasTags = !Utils.isEmpty(splitTags(editValue))
     // Without this, react-select would take Tab over and clear the input, so
     // an invalid tag would vanish instead of staying with its error. With
     // nothing typed, or with Shift, Tab moves the focus as usual
-    const hasTags = !Utils.isEmpty(splitTags(editValue))
-    const isTabWithText =
-      event.key === EVENT_KEYS.TAB && !event.shiftKey && hasTags
-    if (!isCommitKey && !isTabWithText) {
+    if (isTab && !hasTags) {
       return
     }
     if (hasTags) {
