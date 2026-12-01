@@ -20,7 +20,7 @@ import { useHighlightInput } from '#hooks'
 
 import Tooltip from '../../Tooltip'
 
-import { insertTags, TAG_SEPARATOR } from './tagsBoxUtils'
+import { insertTags, splitTags, TAG_SEPARATOR } from './tagsBoxUtils'
 import { TagsBoxTagContext } from './tagsBoxTagContext'
 import TagsBoxTagLabel from './TagsBoxTagLabel'
 
@@ -35,7 +35,8 @@ const SELECT_COMPONENTS = {
 
 const INPUT_ACTIONS = {
   INPUT_BLUR: 'input-blur',
-  MENU_CLOSE: 'menu-close'
+  MENU_CLOSE: 'menu-close',
+  SET_VALUE: 'set-value'
 } as const
 
 const SELECT_ACTIONS = {
@@ -139,9 +140,9 @@ function TagsBox({
   }
 
   function commitEditValue() {
-    const inputTags = editValue.split(TAG_SEPARATOR).filter(Boolean)
+    const inputTags = splitTags(editValue)
     if (
-      Utils.isEmpty(tagsValidation([editValue])) ||
+      Utils.isEmpty(tagsValidation([editValue.trim()])) ||
       tagsValidation(inputTags).length !== inputTags.length
     ) {
       setEditErrorValue(true)
@@ -167,8 +168,9 @@ function TagsBox({
       event.key === TAG_SEPARATOR || event.key === EVENT_KEYS.ENTER
     // Without this, react-select would take Tab over and clear the input, so
     // an invalid tag would vanish instead of staying with its error. With
-    // nothing typed, Tab moves the focus as usual
-    const isTabWithText = event.key === EVENT_KEYS.TAB && !!editValue
+    // nothing typed, or with Shift, Tab moves the focus as usual
+    const isTabWithText =
+      event.key === EVENT_KEYS.TAB && !event.shiftKey && !!editValue
     if (!isCommitKey && !isTabWithText) {
       return
     }
@@ -190,6 +192,12 @@ function TagsBox({
   }
 
   function onInputChange(newValue: string, { action }: InputActionMeta) {
+    // react-select empties the input after it creates an option. Committing
+    // already empties it when the tags are valid, and invalid text must stay.
+    // closeMenuOnSelect is off for the same reason: closing would empty it too
+    if (action === INPUT_ACTIONS.SET_VALUE) {
+      return
+    }
     if (editedTag !== null) {
       if (action === INPUT_ACTIONS.INPUT_BLUR) {
         stopEditing()
@@ -257,6 +265,7 @@ function TagsBox({
           // remove the last tag
           backspaceRemovesValue={editedTag === null}
           classNamePrefix='react-tagsbox'
+          closeMenuOnSelect={false}
           components={SELECT_COMPONENTS}
           inputValue={editValue}
           isClearable={isClearable}

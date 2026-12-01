@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { insertTags } from './tagsBoxUtils'
+import { insertTags, splitTags } from './tagsBoxUtils'
 
 describe('insertTags', () => {
   it('appends a new tag at the end', () => {
@@ -15,7 +15,17 @@ describe('insertTags', () => {
     expect(insertTags(['a', 'b', 'c'], 'x', 1, 1)).toEqual(['a', 'x', 'c'])
   })
 
+  it('trims pasted tags', () => {
+    expect(insertTags(['a'], 'b, c', 1)).toEqual(['a', 'b', 'c'])
+  })
+
   it('drops repeated tags, keeping the first occurrence', () => {
     expect(insertTags(['a', 'b', 'c'], 'c', 0, 1)).toEqual(['c', 'b'])
+  })
+})
+
+describe('splitTags', () => {
+  it('trims tags and drops empty ones', () => {
+    expect(splitTags(' +error, -debug ,, ')).toEqual(['+error', '-debug'])
   })
 })

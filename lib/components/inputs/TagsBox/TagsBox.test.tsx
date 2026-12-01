@@ -120,6 +120,14 @@ describe('TagsBox', () => {
     expect(screen.getByText(/Tags start with \+/)).toBeTruthy()
   })
 
+  it('trims pasted comma-separated tags', () => {
+    const { onChange, input } = renderTagsBox()
+
+    typeAndPress(input, 'delta, epsilon')
+
+    expect(onChange).toHaveBeenCalledWith([...TAGS, 'delta', 'epsilon'])
+  })
+
   it('clears all tags', () => {
     const { onChange } = renderTagsBox({ isClearable: true })
     const clearButton = document.querySelector(
@@ -215,6 +223,44 @@ describe('TagsBox', () => {
 
       fireEvent.click(screen.getByText('beta'))
       typeAndPress(input, 'b', 'Tab')
+
+      expect(onChange).not.toHaveBeenCalled()
+      expect(input).toHaveProperty('value', 'b')
+      expect(screen.getByText(/Too short/)).toBeTruthy()
+    })
+
+    it('merges an edit that matches another tag when committed with Tab', () => {
+      const { onChange, input } = renderTagsBox({ isEditable: true })
+
+      fireEvent.click(screen.getByText('beta'))
+      typeAndPress(input, 'alpha', 'Tab')
+
+      expect(onChange).toHaveBeenCalledWith(['alpha', 'gamma'])
+    })
+
+    it('starts editing a tag from the keyboard', async () => {
+      const { onChange, input } = renderTagsBox({ isEditable: true })
+
+      const tag = screen.getByRole('button', { name: 'Edit beta' })
+      fireEvent.keyDown(tag, { key: 'Backspace' })
+      fireEvent.keyDown(tag, { key: 'Enter' })
+
+      expect(onChange).not.toHaveBeenCalled()
+      await waitFor(() => expect(input).toHaveProperty('value', 'beta'))
+    })
+
+    it('keeps invalid text when its create option is chosen', () => {
+      const { onChange, input } = renderTagsBox({
+        invalidTagText: 'Too short',
+        tagsValidation: (tags) => tags.filter((tag) => tag.length > 2)
+      })
+
+      fireEvent.change(input, { target: { value: 'b' } })
+      const option = document.querySelector('.react-tagsbox__option')
+      if (!option) {
+        throw new Error('The create option is not rendered')
+      }
+      fireEvent.click(option)
 
       expect(onChange).not.toHaveBeenCalled()
       expect(input).toHaveProperty('value', 'b')

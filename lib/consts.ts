@@ -25,7 +25,8 @@ export const EVENT_KEYS = {
   TAB: 'Tab',
   ARROW_RIGHT: 'ArrowRight',
   ARROW_LEFT: 'ArrowLeft',
-  DOT: '.'
+  DOT: '.',
+  SPACE: ' '
 }
 export const SAVED_FILTERS = 'saved_filters'
 export const EXPLICITLY_REMOVED_FILTERS = 'explicitly_removed_filters'

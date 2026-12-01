@@ -1,11 +1,12 @@
 import type { TagOption } from './tagsBoxTagContext'
+import type { KeyboardEvent } from 'react'
 import type { MultiValueGenericProps } from 'react-select'
 
 import { useEffect, useRef, useState } from 'react'
 import { components } from 'react-select'
 import clsx from 'clsx'
 
-import { EMPTY_STRING } from '#consts'
+import { EMPTY_STRING, EVENT_KEYS } from '#consts'
 import Utils from '#utils'
 
 import Tooltip from '../../Tooltip'
@@ -55,6 +56,23 @@ function TagsBoxTagLabel(
         ref={labelRef}
         className={clsx('tags-box-tag-label', isEditable && 'is-editable')}
         onClick={isEditable ? () => onTagEdit(tag) : undefined}
+        {...(isEditable && {
+          role: 'button',
+          tabIndex: 0,
+          'aria-label': `Edit ${tag}`,
+          onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
+            // Keys pressed on a tag must not reach react-select, which would
+            // treat Backspace as removing the last tag
+            event.stopPropagation()
+            if (
+              event.key === EVENT_KEYS.ENTER ||
+              event.key === EVENT_KEYS.SPACE
+            ) {
+              event.preventDefault()
+              onTagEdit(tag)
+            }
+          }
+        })}
         // react-select prevents the default of mousedown on its control,
         // which would cancel the click that starts editing
         onMouseDown={
