@@ -36,6 +36,14 @@ export const Interactive: Story = {
   }
 }
 
+export const WithLabel: Story = {
+  args: {
+    checked: true,
+    label: 'I understand this erases the node',
+    onChange: NOOP
+  }
+}
+
 export const Unchecked: Story = {
   args: {
     checked: false,

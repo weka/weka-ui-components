@@ -35,6 +35,8 @@ export interface ButtonProps {
   extraClass?: string
   isRounded?: boolean
   Icon?: ComponentType<{ color?: string; width?: number; height?: number }>
+  /** Width and height passed to `Icon`; without it the icon draws at its own default size. */
+  iconSize?: number
   title?: string
   dataTestId?: string
   style?: CSSProperties
@@ -52,6 +54,7 @@ export const Button = forwardRef<HTMLButtonElement, Readonly<ButtonProps>>(
       extraClass = EMPTY_STRING,
       title,
       Icon,
+      iconSize,
       dataTestId,
       style
     },
@@ -71,7 +74,12 @@ export const Button = forwardRef<HTMLButtonElement, Readonly<ButtonProps>>(
           [styles.hasIcon]: !!Icon
         })}
       >
-        {Icon ? <Icon /> : null}
+        {Icon ? (
+          <Icon
+            height={iconSize}
+            width={iconSize}
+          />
+        ) : null}
         {children}
       </button>
     )

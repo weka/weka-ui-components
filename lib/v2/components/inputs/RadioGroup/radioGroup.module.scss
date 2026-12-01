@@ -15,6 +15,9 @@
 }
 
 .option {
+  // Anchors the visually hidden input: without it the input positions against
+  // the nearest positioned ancestor and can extend a scroll container.
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 8px;

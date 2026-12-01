@@ -24,6 +24,15 @@ export const Warning: Story = {
   }
 }
 
+export const ErrorMessage: Story = {
+  args: {
+    label: 'Blocking',
+    message:
+      'This node cannot form a cluster until a profile publishes a core allocation.',
+    variant: SECTION_MESSAGE_VARIANTS.ERROR
+  }
+}
+
 export const WithLabel: Story = {
   args: {
     label: 'S3 user password',

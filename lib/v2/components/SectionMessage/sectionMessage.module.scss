@@ -32,6 +32,10 @@
   color: var(--warning);
 }
 
+.error .icon {
+  color: var(--error);
+}
+
 .body {
   display: flex;
   flex-direction: column;
@@ -46,6 +50,10 @@
 
 .warning .label {
   color: var(--warning);
+}
+
+.error .label {
+  color: var(--error);
 }
 
 .message {

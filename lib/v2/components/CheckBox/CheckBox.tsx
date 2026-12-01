@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+
 import clsx from 'clsx'
 
 import { KEYBOARD_KEYS } from '#v2/utils/consts'
@@ -16,6 +18,8 @@ export interface CheckboxProps {
   wrapperClass?: string
   partiallyChecked?: boolean
   disabled?: boolean
+  /** Shown beside the box; clicking it toggles the box, and it names the checkbox for screen readers. */
+  label?: ReactNode
 }
 
 export function Checkbox({
@@ -23,7 +27,8 @@ export function Checkbox({
   onChange,
   partiallyChecked,
   wrapperClass,
-  disabled = false
+  disabled = false,
+  label
 }: Readonly<CheckboxProps>) {
   function getIcon() {
     if (partiallyChecked) {
@@ -46,6 +51,7 @@ export function Checkbox({
       tabIndex={disabled ? -1 : 0}
       className={clsx(
         styles.checkbox,
+        label !== undefined && styles.labelled,
         disabled && styles.disabled,
         wrapperClass
       )}
@@ -70,6 +76,9 @@ export function Checkbox({
       }}
     >
       <Icon />
+      {label === undefined ? null : (
+        <span className={styles.label}>{label}</span>
+      )}
     </div>
   )
 }

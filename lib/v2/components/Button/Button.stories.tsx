@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react'
 
 import { NOOP } from '#v2/utils/consts'
 
+import { DownloadIcon } from '../../icons'
 import { Button } from './Button'
 
 const meta: Meta<typeof Button> = {
@@ -49,6 +50,16 @@ export const Rounded: Story = {
   args: {
     children: 'Rounded',
     isRounded: true,
+    onClick: NOOP
+  }
+}
+
+export const WithSizedIcon: Story = {
+  args: {
+    children: 'Download',
+    Icon: DownloadIcon,
+    iconSize: 14,
+    variant: 'secondary',
     onClick: NOOP
   }
 }

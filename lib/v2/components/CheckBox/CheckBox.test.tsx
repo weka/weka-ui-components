@@ -269,4 +269,46 @@ describe('Checkbox - disabled', () => {
     expect(checkbox).toHaveAttribute('aria-disabled', 'true')
     expect(checkbox).toHaveAttribute('tabindex', '-1')
   })
+
+  describe('Label', () => {
+    const LABEL = 'I have read the warning'
+
+    it('names the checkbox with its label', () => {
+      render(
+        <Checkbox
+          checked={false}
+          label={LABEL}
+          onChange={vi.fn()}
+        />
+      )
+      expect(screen.getByRole('checkbox', { name: LABEL })).toBeInTheDocument()
+    })
+
+    it('toggles when the label is clicked', () => {
+      const onChange = vi.fn()
+      render(
+        <Checkbox
+          checked={false}
+          label={LABEL}
+          onChange={onChange}
+        />
+      )
+      fireEvent.click(screen.getByText(LABEL))
+      expect(onChange).toHaveBeenCalledWith(true)
+    })
+
+    it('does not toggle from the label when disabled', () => {
+      const onChange = vi.fn()
+      render(
+        <Checkbox
+          checked={false}
+          disabled
+          label={LABEL}
+          onChange={onChange}
+        />
+      )
+      fireEvent.click(screen.getByText(LABEL))
+      expect(onChange).not.toHaveBeenCalled()
+    })
+  })
 })

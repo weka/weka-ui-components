@@ -88,6 +88,20 @@ describe('Button', () => {
       expect(button?.className).toContain('hasIcon')
     })
 
+    it('passes iconSize to the icon as its width and height', () => {
+      render(
+        <Button
+          Icon={TestIcon}
+          iconSize={14}
+        >
+          Click me
+        </Button>
+      )
+      const icon = screen.getByTestId('test-icon')
+      expect(icon).toHaveAttribute('width', '14')
+      expect(icon).toHaveAttribute('height', '14')
+    })
+
     it('does not render icon when Icon prop is not provided', () => {
       render(<Button>Click me</Button>)
       expect(screen.queryByTestId('test-icon')).not.toBeInTheDocument()
