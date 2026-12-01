@@ -141,10 +141,7 @@ function TagsBox({
 
   function commitEditValue() {
     const inputTags = splitTags(editValue)
-    if (
-      Utils.isEmpty(tagsValidation([editValue.trim()])) ||
-      tagsValidation(inputTags).length !== inputTags.length
-    ) {
+    if (tagsValidation(inputTags).length !== inputTags.length) {
       setEditErrorValue(true)
       return
     }
@@ -177,6 +174,10 @@ function TagsBox({
     if (editValue) {
       event.preventDefault()
       commitEditValue()
+      return
+    }
+    if (event.key === TAG_SEPARATOR) {
+      event.preventDefault()
       return
     }
     if (editedTag !== null) {

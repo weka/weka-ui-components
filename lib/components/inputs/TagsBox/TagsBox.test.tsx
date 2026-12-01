@@ -128,6 +128,16 @@ describe('TagsBox', () => {
     expect(onChange).toHaveBeenCalledWith([...TAGS, 'delta', 'epsilon'])
   })
 
+  it('accepts valid tags after a leading comma', () => {
+    const { onChange, input } = renderTagsBox({
+      tagsValidation: (tags) => tags.filter((tag) => tag.startsWith('+'))
+    })
+
+    typeAndPress(input, ',+delta')
+
+    expect(onChange).toHaveBeenCalledWith(['+delta'])
+  })
+
   it('clears all tags', () => {
     const { onChange } = renderTagsBox({ isClearable: true })
     const clearButton = document.querySelector(
@@ -141,168 +151,179 @@ describe('TagsBox', () => {
 
     expect(onChange).toHaveBeenCalledWith([])
   })
+})
 
-  describe('editing', () => {
-    it('does not edit a clicked tag unless editable', () => {
-      const { input } = renderTagsBox()
+describe('TagsBox editing', () => {
+  afterEach(cleanup)
 
-      fireEvent.click(screen.getByText('beta'))
+  it('does not edit a clicked tag unless editable', () => {
+    const { input } = renderTagsBox()
 
-      expect(input).toHaveProperty('value', EMPTY_STRING)
-      expect(screen.getByText('beta')).toBeTruthy()
+    fireEvent.click(screen.getByText('beta'))
+
+    expect(input).toHaveProperty('value', EMPTY_STRING)
+    expect(screen.getByText('beta')).toBeTruthy()
+  })
+
+  it('moves a clicked tag into the input', async () => {
+    const { input } = renderTagsBox({ isEditable: true })
+
+    fireEvent.click(screen.getByText('beta'))
+
+    await waitFor(() => expect(input).toHaveProperty('value', 'beta'))
+    expect(screen.queryByText('beta')).toBeNull()
+  })
+
+  it('puts the edited tag back in its place', () => {
+    const { onChange, input } = renderTagsBox({ isEditable: true })
+
+    fireEvent.click(screen.getByText('beta'))
+    typeAndPress(input, 'BETA')
+
+    expect(onChange).toHaveBeenCalledWith(['alpha', 'BETA', 'gamma'])
+  })
+
+  it('keeps the tag unchanged when editing is canceled with Escape', () => {
+    const { onChange, input } = renderTagsBox({ isEditable: true })
+
+    fireEvent.click(screen.getByText('beta'))
+    typeAndPress(input, 'BETA', 'Escape')
+
+    expect(onChange).not.toHaveBeenCalled()
+    expect(input).toHaveProperty('value', EMPTY_STRING)
+    expect(screen.getByText('beta')).toBeTruthy()
+  })
+
+  it('removes the tag when its text is cleared and committed', () => {
+    const { onChange, input } = renderTagsBox({ isEditable: true })
+
+    fireEvent.click(screen.getByText('beta'))
+    typeAndPress(input, EMPTY_STRING)
+
+    expect(onChange).toHaveBeenCalledWith(['alpha', 'gamma'])
+  })
+
+  it('keeps the tag when a comma is typed in its emptied text', () => {
+    const { onChange, input } = renderTagsBox({ isEditable: true })
+
+    fireEvent.click(screen.getByText('beta'))
+    typeAndPress(input, EMPTY_STRING, ',')
+
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('keeps an invalid edit in the input and explains why', () => {
+    const { onChange, input } = renderTagsBox({
+      isEditable: true,
+      invalidTagText: 'Too short',
+      tagsValidation: (tags) => tags.filter((tag) => tag.length > 2)
     })
 
-    it('moves a clicked tag into the input', async () => {
-      const { input } = renderTagsBox({ isEditable: true })
+    fireEvent.click(screen.getByText('beta'))
+    typeAndPress(input, 'b')
 
-      fireEvent.click(screen.getByText('beta'))
+    expect(onChange).not.toHaveBeenCalled()
+    expect(input).toHaveProperty('value', 'b')
+    expect(screen.getByText(/Too short/)).toBeTruthy()
+  })
 
-      await waitFor(() => expect(input).toHaveProperty('value', 'beta'))
-      expect(screen.queryByText('beta')).toBeNull()
+  it('puts the edited tag back in its place when committed with Tab', () => {
+    const { onChange, input } = renderTagsBox({ isEditable: true })
+
+    fireEvent.click(screen.getByText('beta'))
+    typeAndPress(input, 'BETA', 'Tab')
+
+    expect(onChange).toHaveBeenCalledWith(['alpha', 'BETA', 'gamma'])
+  })
+
+  it('keeps an invalid edit committed with Tab and explains why', () => {
+    const { onChange, input } = renderTagsBox({
+      isEditable: true,
+      invalidTagText: 'Too short',
+      tagsValidation: (tags) => tags.filter((tag) => tag.length > 2)
     })
 
-    it('puts the edited tag back in its place', () => {
-      const { onChange, input } = renderTagsBox({ isEditable: true })
+    fireEvent.click(screen.getByText('beta'))
+    typeAndPress(input, 'b', 'Tab')
 
-      fireEvent.click(screen.getByText('beta'))
-      typeAndPress(input, 'BETA')
+    expect(onChange).not.toHaveBeenCalled()
+    expect(input).toHaveProperty('value', 'b')
+    expect(screen.getByText(/Too short/)).toBeTruthy()
+  })
 
-      expect(onChange).toHaveBeenCalledWith(['alpha', 'BETA', 'gamma'])
+  it('merges an edit that matches another tag when committed with Tab', () => {
+    const { onChange, input } = renderTagsBox({ isEditable: true })
+
+    fireEvent.click(screen.getByText('beta'))
+    typeAndPress(input, 'alpha', 'Tab')
+
+    expect(onChange).toHaveBeenCalledWith(['alpha', 'gamma'])
+  })
+
+  it('starts editing a tag from the keyboard', async () => {
+    const { onChange, input } = renderTagsBox({ isEditable: true })
+
+    const tag = screen.getByRole('button', { name: 'Edit beta' })
+    fireEvent.keyDown(tag, { key: 'Backspace' })
+    fireEvent.keyDown(tag, { key: 'Enter' })
+
+    expect(onChange).not.toHaveBeenCalled()
+    await waitFor(() => expect(input).toHaveProperty('value', 'beta'))
+  })
+
+  it('keeps invalid text when its create option is chosen', () => {
+    const { onChange, input } = renderTagsBox({
+      invalidTagText: 'Too short',
+      tagsValidation: (tags) => tags.filter((tag) => tag.length > 2)
     })
 
-    it('keeps the tag unchanged when editing is canceled with Escape', () => {
-      const { onChange, input } = renderTagsBox({ isEditable: true })
+    fireEvent.change(input, { target: { value: 'b' } })
+    const option = document.querySelector('.react-tagsbox__option')
+    if (!option) {
+      throw new Error('The create option is not rendered')
+    }
+    fireEvent.click(option)
 
-      fireEvent.click(screen.getByText('beta'))
-      typeAndPress(input, 'BETA', 'Escape')
+    expect(onChange).not.toHaveBeenCalled()
+    expect(input).toHaveProperty('value', 'b')
+    expect(screen.getByText(/Too short/)).toBeTruthy()
+  })
 
-      expect(onChange).not.toHaveBeenCalled()
-      expect(input).toHaveProperty('value', EMPTY_STRING)
-      expect(screen.getByText('beta')).toBeTruthy()
-    })
+  it('does not remove other tags on Backspace in an emptied edit', () => {
+    const { onChange, input } = renderTagsBox({ isEditable: true })
 
-    it('removes the tag when its text is cleared and committed', () => {
-      const { onChange, input } = renderTagsBox({ isEditable: true })
+    fireEvent.click(screen.getByText('beta'))
+    typeAndPress(input, EMPTY_STRING, 'Backspace')
 
-      fireEvent.click(screen.getByText('beta'))
-      typeAndPress(input, EMPTY_STRING)
+    expect(onChange).not.toHaveBeenCalled()
+  })
 
-      expect(onChange).toHaveBeenCalledWith(['alpha', 'gamma'])
-    })
+  it('cancels editing when the field loses focus', () => {
+    const { onChange, input } = renderTagsBox({ isEditable: true })
 
-    it('keeps an invalid edit in the input and explains why', () => {
-      const { onChange, input } = renderTagsBox({
-        isEditable: true,
-        invalidTagText: 'Too short',
-        tagsValidation: (tags) => tags.filter((tag) => tag.length > 2)
-      })
+    fireEvent.click(screen.getByText('beta'))
+    fireEvent.change(input, { target: { value: 'BETA' } })
+    fireEvent.blur(input)
 
-      fireEvent.click(screen.getByText('beta'))
-      typeAndPress(input, 'b')
+    expect(onChange).not.toHaveBeenCalled()
+    expect(input).toHaveProperty('value', EMPTY_STRING)
+    expect(screen.getByText('beta')).toBeTruthy()
+  })
 
-      expect(onChange).not.toHaveBeenCalled()
-      expect(input).toHaveProperty('value', 'b')
-      expect(screen.getByText(/Too short/)).toBeTruthy()
-    })
+  it('does not edit tags of a disabled field', () => {
+    const { input } = renderTagsBox({ isEditable: true, disabled: true })
 
-    it('puts the edited tag back in its place when committed with Tab', () => {
-      const { onChange, input } = renderTagsBox({ isEditable: true })
+    fireEvent.click(screen.getByText('beta'))
 
-      fireEvent.click(screen.getByText('beta'))
-      typeAndPress(input, 'BETA', 'Tab')
+    expect(input).toHaveProperty('value', EMPTY_STRING)
+  })
 
-      expect(onChange).toHaveBeenCalledWith(['alpha', 'BETA', 'gamma'])
-    })
+  it('keeps the edited tag when another tag is removed', () => {
+    const { onChange } = renderTagsBox({ isEditable: true })
 
-    it('keeps an invalid edit committed with Tab and explains why', () => {
-      const { onChange, input } = renderTagsBox({
-        isEditable: true,
-        invalidTagText: 'Too short',
-        tagsValidation: (tags) => tags.filter((tag) => tag.length > 2)
-      })
+    fireEvent.click(screen.getByText('beta'))
+    fireEvent.click(screen.getByLabelText('Remove gamma'))
 
-      fireEvent.click(screen.getByText('beta'))
-      typeAndPress(input, 'b', 'Tab')
-
-      expect(onChange).not.toHaveBeenCalled()
-      expect(input).toHaveProperty('value', 'b')
-      expect(screen.getByText(/Too short/)).toBeTruthy()
-    })
-
-    it('merges an edit that matches another tag when committed with Tab', () => {
-      const { onChange, input } = renderTagsBox({ isEditable: true })
-
-      fireEvent.click(screen.getByText('beta'))
-      typeAndPress(input, 'alpha', 'Tab')
-
-      expect(onChange).toHaveBeenCalledWith(['alpha', 'gamma'])
-    })
-
-    it('starts editing a tag from the keyboard', async () => {
-      const { onChange, input } = renderTagsBox({ isEditable: true })
-
-      const tag = screen.getByRole('button', { name: 'Edit beta' })
-      fireEvent.keyDown(tag, { key: 'Backspace' })
-      fireEvent.keyDown(tag, { key: 'Enter' })
-
-      expect(onChange).not.toHaveBeenCalled()
-      await waitFor(() => expect(input).toHaveProperty('value', 'beta'))
-    })
-
-    it('keeps invalid text when its create option is chosen', () => {
-      const { onChange, input } = renderTagsBox({
-        invalidTagText: 'Too short',
-        tagsValidation: (tags) => tags.filter((tag) => tag.length > 2)
-      })
-
-      fireEvent.change(input, { target: { value: 'b' } })
-      const option = document.querySelector('.react-tagsbox__option')
-      if (!option) {
-        throw new Error('The create option is not rendered')
-      }
-      fireEvent.click(option)
-
-      expect(onChange).not.toHaveBeenCalled()
-      expect(input).toHaveProperty('value', 'b')
-      expect(screen.getByText(/Too short/)).toBeTruthy()
-    })
-
-    it('does not remove other tags on Backspace in an emptied edit', () => {
-      const { onChange, input } = renderTagsBox({ isEditable: true })
-
-      fireEvent.click(screen.getByText('beta'))
-      typeAndPress(input, EMPTY_STRING, 'Backspace')
-
-      expect(onChange).not.toHaveBeenCalled()
-    })
-
-    it('cancels editing when the field loses focus', () => {
-      const { onChange, input } = renderTagsBox({ isEditable: true })
-
-      fireEvent.click(screen.getByText('beta'))
-      fireEvent.change(input, { target: { value: 'BETA' } })
-      fireEvent.blur(input)
-
-      expect(onChange).not.toHaveBeenCalled()
-      expect(input).toHaveProperty('value', EMPTY_STRING)
-      expect(screen.getByText('beta')).toBeTruthy()
-    })
-
-    it('does not edit tags of a disabled field', () => {
-      const { input } = renderTagsBox({ isEditable: true, disabled: true })
-
-      fireEvent.click(screen.getByText('beta'))
-
-      expect(input).toHaveProperty('value', EMPTY_STRING)
-    })
-
-    it('keeps the edited tag when another tag is removed', () => {
-      const { onChange } = renderTagsBox({ isEditable: true })
-
-      fireEvent.click(screen.getByText('beta'))
-      fireEvent.click(screen.getByLabelText('Remove gamma'))
-
-      expect(onChange).toHaveBeenCalledWith(['alpha', 'beta'])
-    })
+    expect(onChange).toHaveBeenCalledWith(['alpha', 'beta'])
   })
 })
