@@ -95,6 +95,8 @@ export function SearchAutocomplete({
   const dropdownRef = useRef<HTMLDivElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** Set by a click on the empty input while `options` is still empty, so the list opens once they arrive. */
+  const opensWhenOptionsArriveRef = useRef(false)
 
   const cancelPendingSearch = useCallback(() => {
     if (searchTimeoutRef.current) {
@@ -118,6 +120,7 @@ export function SearchAutocomplete({
       const newQuery = String(e.target.value || EMPTY_STRING)
       setQuery(newQuery)
       setSelectedIndex(-1)
+      opensWhenOptionsArriveRef.current = false
 
       if (newQuery.trim()) {
         setShowDropdown(true)
@@ -238,6 +241,13 @@ export function SearchAutocomplete({
   useEffect(() => {
     setQuery(value)
   }, [value])
+
+  useEffect(() => {
+    if (opensWhenOptionsArriveRef.current && options.length > 0) {
+      opensWhenOptionsArriveRef.current = false
+      setShowDropdown(true)
+    }
+  }, [options.length])
 
   useEffect(() => {
     if (usePortal && showDropdown && containerRef.current) {
@@ -391,21 +401,24 @@ export function SearchAutocomplete({
           ref={inputRef}
           autoFocus
           className={styles.searchInput}
-          onBlur={() => setIsFocused(false)}
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           type='text'
           value={query}
+          onBlur={() => {
+            setIsFocused(false)
+            opensWhenOptionsArriveRef.current = false
+          }}
           onClick={() => {
-            if (
-              showAllOnFocus &&
-              options &&
-              options.length > 0 &&
-              !query.trim()
-            ) {
-              setShowDropdown(true)
+            if (!showAllOnFocus || query.trim()) {
+              return
             }
+            if (options.length > 0) {
+              setShowDropdown(true)
+              return
+            }
+            opensWhenOptionsArriveRef.current = true
           }}
           onFocus={() => {
             setIsFocused(true)
