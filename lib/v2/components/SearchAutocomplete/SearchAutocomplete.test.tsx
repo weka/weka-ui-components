@@ -223,3 +223,83 @@ describe('SearchAutocomplete - Error and Empty States', () => {
     expect(screen.getByText('Nothing here')).toBeInTheDocument()
   })
 })
+
+describe('SearchAutocomplete - Show All On Focus', () => {
+  it('opens dropdown when the empty input is clicked', () => {
+    render(
+      <SearchAutocomplete
+        options={SAMPLE_OPTIONS}
+        showAllOnFocus
+      />
+    )
+    fireEvent.click(screen.getByRole(ROLE_TEXTBOX))
+    expect(screen.getByText(SAMPLE_OPTIONS[0].label)).toBeInTheDocument()
+  })
+
+  it('opens dropdown when options arrive after the input was clicked', () => {
+    const { rerender } = render(<SearchAutocomplete showAllOnFocus />)
+    fireEvent.click(screen.getByRole(ROLE_TEXTBOX))
+    expect(screen.queryByText(SAMPLE_OPTIONS[0].label)).not.toBeInTheDocument()
+    rerender(
+      <SearchAutocomplete
+        options={SAMPLE_OPTIONS}
+        showAllOnFocus
+      />
+    )
+    expect(screen.getByText(SAMPLE_OPTIONS[0].label)).toBeInTheDocument()
+  })
+
+  it('keeps dropdown closed when options arrive without a click', () => {
+    const { rerender } = render(<SearchAutocomplete showAllOnFocus />)
+    rerender(
+      <SearchAutocomplete
+        options={SAMPLE_OPTIONS}
+        showAllOnFocus
+      />
+    )
+    expect(screen.queryByText(SAMPLE_OPTIONS[0].label)).not.toBeInTheDocument()
+  })
+
+  it('keeps dropdown closed when the input lost focus before options arrive', () => {
+    const { rerender } = render(<SearchAutocomplete showAllOnFocus />)
+    const input = screen.getByRole(ROLE_TEXTBOX)
+    fireEvent.click(input)
+    fireEvent.blur(input)
+    rerender(
+      <SearchAutocomplete
+        options={SAMPLE_OPTIONS}
+        showAllOnFocus
+      />
+    )
+    expect(screen.queryByText(SAMPLE_OPTIONS[0].label)).not.toBeInTheDocument()
+  })
+
+  it('keeps dropdown closed when Escape was pressed before options arrive', () => {
+    const { rerender } = render(<SearchAutocomplete showAllOnFocus />)
+    const input = screen.getByRole(ROLE_TEXTBOX)
+    fireEvent.click(input)
+    fireEvent.keyDown(input, { key: KEYBOARD_KEYS.ESCAPE })
+    rerender(
+      <SearchAutocomplete
+        options={SAMPLE_OPTIONS}
+        showAllOnFocus
+      />
+    )
+    expect(screen.queryByText(SAMPLE_OPTIONS[0].label)).not.toBeInTheDocument()
+  })
+
+  it('keeps dropdown closed when the query was typed and cleared before options arrive', () => {
+    const { rerender } = render(<SearchAutocomplete showAllOnFocus />)
+    const input = screen.getByRole(ROLE_TEXTBOX)
+    fireEvent.click(input)
+    fireEvent.change(input, { target: { value: 'a' } })
+    fireEvent.change(input, { target: { value: EMPTY_STRING } })
+    rerender(
+      <SearchAutocomplete
+        options={SAMPLE_OPTIONS}
+        showAllOnFocus
+      />
+    )
+    expect(screen.queryByText(SAMPLE_OPTIONS[0].label)).not.toBeInTheDocument()
+  })
+})
