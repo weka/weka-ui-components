@@ -274,6 +274,20 @@ describe('SearchAutocomplete - Show All On Focus', () => {
     expect(screen.queryByText(SAMPLE_OPTIONS[0].label)).not.toBeInTheDocument()
   })
 
+  it('keeps dropdown closed when Escape was pressed before options arrive', () => {
+    const { rerender } = render(<SearchAutocomplete showAllOnFocus />)
+    const input = screen.getByRole(ROLE_TEXTBOX)
+    fireEvent.click(input)
+    fireEvent.keyDown(input, { key: KEYBOARD_KEYS.ESCAPE })
+    rerender(
+      <SearchAutocomplete
+        options={SAMPLE_OPTIONS}
+        showAllOnFocus
+      />
+    )
+    expect(screen.queryByText(SAMPLE_OPTIONS[0].label)).not.toBeInTheDocument()
+  })
+
   it('keeps dropdown closed when the query was typed and cleared before options arrive', () => {
     const { rerender } = render(<SearchAutocomplete showAllOnFocus />)
     const input = screen.getByRole(ROLE_TEXTBOX)

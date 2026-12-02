@@ -181,6 +181,10 @@ export function SearchAutocomplete({
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === KEYBOARD_KEYS.ESCAPE) {
+        opensWhenOptionsArriveRef.current = false
+      }
+
       if (!showDropdown || options.length === 0) {
         return
       }
