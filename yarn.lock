@@ -7628,7 +7628,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"node-gyp@npm:latest":
+"node-gyp@npm:11.0.0":
   version: 11.0.0
   resolution: "node-gyp@npm:11.0.0"
   dependencies:
@@ -7645,6 +7645,26 @@ __metadata:
   bin:
     node-gyp: bin/node-gyp.js
   checksum: 10c0/a3b885bbee2d271f1def32ba2e30ffcf4562a3db33af06b8b365e053153e2dd2051b9945783c3c8e852d26a0f20f65b251c7e83361623383a99635c0280ee573
+  languageName: node
+  linkType: hard
+
+"node-gyp@patch:node-gyp@npm%3A11.0.0#~/.yarn/patches/node-gyp-npm-11.0.0-669e34db1b.patch":
+  version: 11.0.0
+  resolution: "node-gyp@patch:node-gyp@npm%3A11.0.0#~/.yarn/patches/node-gyp-npm-11.0.0-669e34db1b.patch::version=11.0.0&hash=a1b1a3"
+  dependencies:
+    env-paths: "npm:^2.2.0"
+    exponential-backoff: "npm:^3.1.1"
+    glob: "npm:^10.3.10"
+    graceful-fs: "npm:^4.2.6"
+    make-fetch-happen: "npm:^14.0.3"
+    nopt: "npm:^8.0.0"
+    proc-log: "npm:^5.0.0"
+    semver: "npm:^7.3.5"
+    tar: "npm:^7.4.3"
+    which: "npm:^5.0.0"
+  bin:
+    node-gyp: bin/node-gyp.js
+  checksum: 10c0/f76d3cc88377cec73c08331b8ede922b2ef8d98226c7930657c906da51f1e1209417478e909a76ebeb2bd1d22e58a7f9671380434222514c57f61d0a3ae0fe26
   languageName: node
   linkType: hard
 
