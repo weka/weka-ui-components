@@ -57,6 +57,27 @@ jobs:
             echo "::error::Could not check the release of $1: $err"
             exit 1
           }
+          # The squash subject's (#N) is read first because the commit-to-PR index can lag right after a
+          # merge, and an empty answer would silently turn a patch or major release into a minor one.
+          find_pr() {
+            local number pr attempt
+            number=$(git log -1 --format=%s "$1" | grep -oE '\(#[0-9]+\)$' | tr -d '(#)' || true)
+            if [ -n "$number" ] && pr=$(gh api "repos/$REPO/pulls/$number" 2> /dev/null) &&
+              jq -e --arg c "$1" '.merge_commit_sha == $c and .base.ref == "main"' <<< "$pr" > /dev/null; then
+              echo "$pr"
+              return 0
+            fi
+            for attempt in 1 2 3; do
+              pr=$(gh api "repos/$REPO/commits/$1/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main")] | first // empty') || return 1
+              if [ -n "$pr" ]; then
+                echo "$pr"
+                return 0
+              fi
+              if [ "$attempt" -lt 3 ]; then
+                sleep 10
+              fi
+            done
+          }
           skip() {
             echo "::notice::$1"
             echo "released=false" >> "$GITHUB_OUTPUT"
@@ -105,7 +126,7 @@ jobs:
             # merged PRs. The bump is the highest any of them asks for.
             BUMP_RANK=0
             for COMMIT in $(git rev-list --first-parent "$LATEST_TAG..$SHA"); do
-              PR=$(gh api "repos/$REPO/commits/$COMMIT/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main")] | first // empty')
+              PR=$(find_pr "$COMMIT")
               RANK=2
               if [ -z "$PR" ]; then
                 echo "::notice::No merged PR found for $COMMIT, counting it as a minor change"
