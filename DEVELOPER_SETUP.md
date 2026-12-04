@@ -100,30 +100,9 @@ To test changes in a parent project without publishing:
 
 Releases happen **automatically** when a PR is merged to `main`. See [VERSIONING.md](./VERSIONING.md) for full details.
 
-- **Minor bump** (default): merge a PR → auto-release creates the next minor version (e.g., `4.1.0` → `4.2.0`)
+- **Minor bump** (default): merge a PR → the `release` workflow creates the next minor version (e.g., `4.1.0` → `4.2.0`)
 - **Patch bump**: add the `patch` label to your PR before merging (e.g., `4.2.0` → `4.2.1`)
-- **Major bump**: manual — create and push a v-prefixed tag (e.g., `git tag v5.0.0 && git push origin v5.0.0`)
-
-### Publishing a Beta Version
-
-For testing before official release:
-
-```bash
-yarn release:beta
-```
-
-This will:
-
-- Increment beta version (`4.0.0-beta.1` → `4.0.0-beta.2`)
-- Create git commit and tag
-- Push to GitHub
-- GitHub Action publishes automatically
-
-Parent projects can test with:
-
-```bash
-yarn add @weka/weka-ui-components@4.0.0-beta.2
-```
+- **Major bump**: add the `major` label to your PR before merging (e.g., `4.9.0` → `5.0.0`)
 
 ---
 
@@ -179,6 +158,5 @@ Same as 403 - authentication issue. Check token and SSO authorization.
 | Unlink             | Revert package.json to version, `yarn install` |
 | Release (auto)     | Merge PR to `main` (minor by default)          |
 | Release patch      | Add `patch` label to PR, then merge            |
-| Release major      | `git tag v5.0.0 && git push origin v5.0.0`     |
-| Release beta       | `yarn release:beta`                            |
+| Release major      | Add `major` label to PR, then merge            |
 | Check token        | `echo $WEKA_COMPONENTS_NPM_TOKEN`              |

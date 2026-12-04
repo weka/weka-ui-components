@@ -1,0 +1,169 @@
+name: Release
+
+# workflow_dispatch exists because a merge made with GITHUB_TOKEN starts no push workflows, so an
+# auto-merge workflow has to start the release explicitly. It is also the manual retry.
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+      pull-requests: read
+    outputs:
+      released: ${{ steps.plan.outputs.released }}
+      version: ${{ steps.plan.outputs.tag }}
+      tickets: ${{ steps.changes.outputs.tickets }}
+      prs: ${{ steps.changes.outputs.prs }}
+    env:
+      STABLE_TAG_RE: '^v[0-9]+\.[0-9]+\.[0-9]+$'
+
+    steps:
+      # No stored credentials: dependency install scripts run in this job, and the token stays out of
+      # their reach. The tag is created through the API instead of git push.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Plan release
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          if git tag --points-at "$SHA" | grep -qE "$STABLE_TAG_RE"; then
+            echo "::notice::$SHA is already released, nothing to do"
+            echo "released=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          PREV_TAG=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E "$STABLE_TAG_RE" | head -1 || true)
+          if [ -z "$PREV_TAG" ]; then
+            echo "::error::No stable vX.Y.Z tag found to bump from"
+            exit 1
+          fi
+
+          PR=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main")] | first // empty')
+          BUMP=minor
+          if [ -z "$PR" ]; then
+            echo "::notice::No merged PR found for $SHA, defaulting to a minor bump"
+          else
+            LABELS=$(jq -r '.labels[].name' <<< "$PR")
+            if grep -qx 'major' <<< "$LABELS"; then
+              BUMP=major
+            elif grep -qx 'patch' <<< "$LABELS"; then
+              BUMP=patch
+            fi
+            echo "PR #$(jq -r '.number' <<< "$PR") -> $BUMP bump"
+          fi
+
+          IFS='.' read -r MAJOR MINOR PATCH <<< "${PREV_TAG#v}"
+          case "$BUMP" in
+            major) NEXT="$((MAJOR + 1)).0.0" ;;
+            patch) NEXT="$MAJOR.$MINOR.$((PATCH + 1))" ;;
+            *) NEXT="$MAJOR.$((MINOR + 1)).0" ;;
+          esac
+          echo "$PREV_TAG -> v$NEXT"
+
+          {
+            echo "released=true"
+            echo "prev_tag=$PREV_TAG"
+            echo "version=$NEXT"
+            echo "tag=v$NEXT"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Extract tickets and PRs
+        id: changes
+        if: steps.plan.outputs.released == 'true'
+        env:
+          PREV_TAG: ${{ steps.plan.outputs.prev_tag }}
+        run: |
+          # Subjects only: a squash subject is the PR title, while the body can mention unrelated
+          # tickets that would bump or suppress the wrong consumer PRs. All-zero tickets (WH-0000)
+          # are "no ticket" placeholders.
+          SUBJECTS=$(git log --format='%s' "$PREV_TAG..HEAD" --grep='^publish v' --invert-grep)
+          TICKETS=$(grep -oE '(WH|WEKAPP)-[0-9]+' <<< "$SUBJECTS" | grep -vE -- '-0+$' | sort -u | tr '\n' ',' || true)
+          PRS=$(grep -oE '\(#[0-9]+\)$' <<< "$SUBJECTS" | tr -d '(#)' | sort -un | tr '\n' ',' || true)
+          echo "tickets=${TICKETS%,}" >> "$GITHUB_OUTPUT"
+          echo "prs=${PRS%,}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        if: steps.plan.outputs.released == 'true'
+        with:
+          node-version: '24'
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@weka'
+
+      - name: Install dependencies
+        if: steps.plan.outputs.released == 'true'
+        run: |
+          corepack enable
+          yarn install --immutable
+
+      - name: Set version in the working copy
+        if: steps.plan.outputs.released == 'true'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: npm version "$VERSION" --no-git-tag-version --allow-same-version
+
+      - name: Build
+        if: steps.plan.outputs.released == 'true'
+        run: yarn build
+
+      - name: Test
+        if: steps.plan.outputs.released == 'true'
+        run: yarn test:run
+
+      # Tagged before publishing so that a failed publish never leaves a version number for the next run to reuse.
+      - name: Tag
+        if: steps.plan.outputs.released == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          SHA: ${{ github.sha }}
+        run: gh api "repos/$REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" --silent
+
+      - name: Publish to GitHub Packages
+        if: steps.plan.outputs.released == 'true'
+        env:
+          NPM_TOKEN: ${{ github.token }}
+        run: |
+          yarn config set npmScopes.weka.npmRegistryServer "https://npm.pkg.github.com"
+          yarn config set npmScopes.weka.npmAuthToken "$NPM_TOKEN"
+          yarn npm publish
+
+      - name: Create GitHub Release
+        if: steps.plan.outputs.released == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: gh release create "$TAG" --verify-tag --generate-notes
+
+  update-consumers:
+    needs: publish
+    if: needs.publish.outputs.released == 'true'
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/update-consumers.yml
+    with:
+      version: ${{ needs.publish.outputs.version }}
+      tickets: ${{ needs.publish.outputs.tickets }}
+      prs: ${{ needs.publish.outputs.prs }}
+    secrets: inherit
