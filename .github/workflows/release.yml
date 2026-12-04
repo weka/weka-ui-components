@@ -1,7 +1,7 @@
 name: Release
 
-# workflow_dispatch exists because a merge made with GITHUB_TOKEN starts no push workflows, so an
-# auto-merge workflow has to start the release explicitly. It is also the manual retry.
+# workflow_dispatch lets a workflow that merges with GITHUB_TOKEN start the release, because such a
+# merge starts no push workflows. It also releases main by hand.
 on:
   push:
     branches:
@@ -24,7 +24,7 @@ jobs:
       pull-requests: read
     outputs:
       released: ${{ steps.plan.outputs.released }}
-      version: ${{ steps.plan.outputs.tag }}
+      tag: ${{ steps.plan.outputs.tag }}
       tickets: ${{ steps.changes.outputs.tickets }}
       prs: ${{ steps.changes.outputs.prs }}
     env:
@@ -46,45 +46,61 @@ jobs:
           SHA: ${{ github.sha }}
           REPO: ${{ github.repository }}
         run: |
-          if git tag --points-at "$SHA" | grep -qE "$STABLE_TAG_RE"; then
-            echo "::notice::$SHA is already released, nothing to do"
-            echo "released=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+          STABLE_TAGS=$(git tag -l --sort=v:refname | grep -E "$STABLE_TAG_RE" || true)
+          TAG=$(git tag --points-at "$SHA" | grep -E "$STABLE_TAG_RE" | sort -V | tail -1 || true)
 
-          PREV_TAG=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E "$STABLE_TAG_RE" | head -1 || true)
-          if [ -z "$PREV_TAG" ]; then
-            echo "::error::No stable vX.Y.Z tag found to bump from"
-            exit 1
-          fi
-
-          PR=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main")] | first // empty')
-          BUMP=minor
-          if [ -z "$PR" ]; then
-            echo "::notice::No merged PR found for $SHA, defaulting to a minor bump"
-          else
-            LABELS=$(jq -r '.labels[].name' <<< "$PR")
-            if grep -qx 'major' <<< "$LABELS"; then
-              BUMP=major
-            elif grep -qx 'patch' <<< "$LABELS"; then
-              BUMP=patch
+          if [ -n "$TAG" ]; then
+            if gh release view "$TAG" --repo "$REPO" > /dev/null 2>&1; then
+              echo "::notice::$SHA is already released as $TAG, nothing to do"
+              echo "released=false" >> "$GITHUB_OUTPUT"
+              exit 0
             fi
-            echo "PR #$(jq -r '.number' <<< "$PR") -> $BUMP bump"
-          fi
+            # A tag without a GitHub Release is left by an earlier run that failed after tagging, so
+            # this re-run finishes that version instead of skipping it or picking a new one.
+            echo "::notice::Finishing $TAG, which an earlier run tagged but did not release"
+            NEW_TAG=false
+            PREV_TAG=$(grep -B1 -xF "$TAG" <<< "$STABLE_TAGS" | head -1)
+            if [ "$PREV_TAG" = "$TAG" ]; then
+              echo "::error::No stable tag before $TAG"
+              exit 1
+            fi
+          else
+            NEW_TAG=true
+            PREV_TAG=$(tail -1 <<< "$STABLE_TAGS")
+            if [ -z "$PREV_TAG" ]; then
+              echo "::error::No stable vX.Y.Z tag found to bump from"
+              exit 1
+            fi
 
-          IFS='.' read -r MAJOR MINOR PATCH <<< "${PREV_TAG#v}"
-          case "$BUMP" in
-            major) NEXT="$((MAJOR + 1)).0.0" ;;
-            patch) NEXT="$MAJOR.$MINOR.$((PATCH + 1))" ;;
-            *) NEXT="$MAJOR.$((MINOR + 1)).0" ;;
-          esac
-          echo "$PREV_TAG -> v$NEXT"
+            PR=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main")] | first // empty')
+            BUMP=minor
+            if [ -z "$PR" ]; then
+              echo "::notice::No merged PR found for $SHA, defaulting to a minor bump"
+            else
+              LABELS=$(jq -r '.labels[].name' <<< "$PR")
+              if grep -qx 'major' <<< "$LABELS"; then
+                BUMP=major
+              elif grep -qx 'patch' <<< "$LABELS"; then
+                BUMP=patch
+              fi
+              echo "PR #$(jq -r '.number' <<< "$PR") -> $BUMP bump"
+            fi
+
+            IFS='.' read -r MAJOR MINOR PATCH <<< "${PREV_TAG#v}"
+            case "$BUMP" in
+              major) TAG="v$((MAJOR + 1)).0.0" ;;
+              patch) TAG="v$MAJOR.$MINOR.$((PATCH + 1))" ;;
+              *) TAG="v$MAJOR.$((MINOR + 1)).0" ;;
+            esac
+          fi
+          echo "$PREV_TAG -> $TAG"
 
           {
             echo "released=true"
+            echo "new_tag=$NEW_TAG"
             echo "prev_tag=$PREV_TAG"
-            echo "version=$NEXT"
-            echo "tag=v$NEXT"
+            echo "version=${TAG#v}"
+            echo "tag=$TAG"
           } >> "$GITHUB_OUTPUT"
 
       - name: Extract tickets and PRs
@@ -96,7 +112,7 @@ jobs:
           # Subjects only: a squash subject is the PR title, while the body can mention unrelated
           # tickets that would bump or suppress the wrong consumer PRs. All-zero tickets (WH-0000)
           # are "no ticket" placeholders.
-          SUBJECTS=$(git log --format='%s' "$PREV_TAG..HEAD" --grep='^publish v' --invert-grep)
+          SUBJECTS=$(git log --format='%s' "$PREV_TAG..HEAD")
           TICKETS=$(grep -oE '(WH|WEKAPP)-[0-9]+' <<< "$SUBJECTS" | grep -vE -- '-0+$' | sort -u | tr '\n' ',' || true)
           PRS=$(grep -oE '\(#[0-9]+\)$' <<< "$SUBJECTS" | tr -d '(#)' | sort -un | tr '\n' ',' || true)
           echo "tickets=${TICKETS%,}" >> "$GITHUB_OUTPUT"
@@ -129,9 +145,10 @@ jobs:
         if: steps.plan.outputs.released == 'true'
         run: yarn test:run
 
-      # Tagged before publishing so that a failed publish never leaves a version number for the next run to reuse.
+      # Tagged before publishing so a failed publish never leaves its version number for the next merge
+      # to reuse; re-running the failed run finishes that version (see the plan step).
       - name: Tag
-        if: steps.plan.outputs.released == 'true'
+        if: steps.plan.outputs.new_tag == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -143,7 +160,14 @@ jobs:
         if: steps.plan.outputs.released == 'true'
         env:
           NPM_TOKEN: ${{ github.token }}
+          NODE_AUTH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
         run: |
+          # npm view prints nothing, and still succeeds, for a version that is not published.
+          if [ -n "$(npm view "$(jq -r .name package.json)@$VERSION" version 2> /dev/null)" ]; then
+            echo "::notice::$VERSION is already published"
+            exit 0
+          fi
           yarn config set npmScopes.weka.npmRegistryServer "https://npm.pkg.github.com"
           yarn config set npmScopes.weka.npmAuthToken "$NPM_TOKEN"
           yarn npm publish
@@ -163,7 +187,7 @@ jobs:
       packages: read
     uses: ./.github/workflows/update-consumers.yml
     with:
-      version: ${{ needs.publish.outputs.version }}
+      version: ${{ needs.publish.outputs.tag }}
       tickets: ${{ needs.publish.outputs.tickets }}
       prs: ${{ needs.publish.outputs.prs }}
     secrets: inherit

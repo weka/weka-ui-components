@@ -49,7 +49,7 @@ Releases happen **automatically** when a PR is merged to `main`. The `release` w
 
 The `version` in `package.json` on `main` is not updated. The released version lives in the git tags, GitHub Releases and the registry.
 
-If a release fails, re-run it from the Actions tab (`release` workflow, "Run workflow" on `main`).
+If a release fails, open the failed `release` run in the Actions tab and click "Re-run failed jobs". It finishes the same version on the same commit, even if more PRs were merged since.
 
 ### Bump types
 
