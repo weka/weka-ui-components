@@ -43,13 +43,13 @@ This package uses [Semantic Versioning](https://semver.org/) and is published to
 
 Releases happen **automatically** when a PR is merged to `main`. The `release` workflow:
 
-1. Reads the merged PR's labels to determine the bump type
+1. Reads the labels of the PRs merged since the last release to determine the bump type
 2. Builds and tests
 3. Tags the commit with a v-prefixed tag, publishes to GitHub Packages and creates the GitHub Release
 
 The `version` in `package.json` on `main` is not updated. The released version lives in the git tags, GitHub Releases and the registry.
 
-If a release fails, open the failed `release` run in the Actions tab and click "Re-run failed jobs". It finishes the same version on the same commit, even if more PRs were merged since.
+If a release fails, open the failed `release` run in the Actions tab and click "Re-run failed jobs". It finishes the same version on the same commit. If a newer release has gone out in the meantime, the re-run does nothing, because the newer release already includes those changes.
 
 ### Bump types
 
@@ -59,7 +59,7 @@ If a release fails, open the failed `release` run in the Actions tab and click "
 | **Patch** | Add the `patch` label to the PR before merging | `4.2.0` → `4.2.1` |
 | **Major** | Add the `major` label to the PR before merging | `4.9.0` → `5.0.0` |
 
-If both labels are set, `major` wins.
+If a release covers several PRs, the highest bump wins, and `major` wins over `patch` on one PR.
 
 ---
 
