@@ -50,12 +50,18 @@ export function Sidebar({
   logo,
   logoCollapsed,
   defaultExpanded = false,
+  onExpandedChange,
   extraClass,
   dataTestId = 'sidebar'
 }: Readonly<SidebarProps>) {
   const [isExpanded, setIsExpanded] = useState(defaultExpanded)
 
-  const expand = () => setIsExpanded(true)
+  const setExpanded = (next: boolean) => {
+    setIsExpanded(next)
+    onExpandedChange?.(next)
+  }
+
+  const expand = () => setExpanded(true)
 
   const activeKey = findActiveSubmenuKey(
     [...items, ...(footerItems ?? [])],
@@ -96,7 +102,7 @@ export function Sidebar({
       <button
         aria-label={isExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
         className={styles.expandButton}
-        onClick={() => setIsExpanded((prev) => !prev)}
+        onClick={() => setExpanded(!isExpanded)}
         type='button'
       >
         <span
