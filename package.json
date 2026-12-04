@@ -202,7 +202,9 @@
     "react-dom": "^19.3.1",
     "socks": "^2.8.10",
     "svgo": "^3.3.5",
-    "uuid": "^11.1.1"
+    "tar@^7.4.3": "^8.1.0",
+    "uuid": "^11.1.1",
+    "node-gyp@npm:latest": "patch:node-gyp@npm%3A11.0.0#~/.yarn/patches/node-gyp-npm-11.0.0-669e34db1b.patch"
   },
   "packageManager": "yarn@4.6.0"
 }
