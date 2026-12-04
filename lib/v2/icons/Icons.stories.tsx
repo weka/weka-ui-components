@@ -43,6 +43,7 @@ import { MaintenanceIcon } from './MaintenanceIcon'
 import { ManageIcon } from './ManageIcon'
 import { MegaphoneFillIcon } from './MegaphoneFillIcon'
 import { MonitorIcon } from './MonitorIcon'
+import { MoveIcon } from './MoveIcon'
 import { MultiTenantFillIcon } from './MultiTenantFillIcon'
 import { MuteIcon } from './MuteIcon'
 import { NavChevronLeftIcon } from './NavChevronLeftIcon'
@@ -166,6 +167,7 @@ const generalIcons: { name: string; node: ReactNode }[] = [
   },
   { name: 'ManageIcon', node: <ManageIcon /> },
   { name: 'MonitorIcon', node: <MonitorIcon /> },
+  { name: 'MoveIcon', node: <MoveIcon /> },
   { name: 'MuteIcon', node: <MuteIcon /> },
   { name: 'NavChevronLeftIcon', node: <NavChevronLeftIcon /> },
   { name: 'NavChevronRightIcon', node: <NavChevronRightIcon /> },

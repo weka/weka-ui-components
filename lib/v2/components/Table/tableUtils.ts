@@ -28,6 +28,30 @@ export function extractColumnIds<TData>(columns: ColumnDef<TData>[]): string[] {
 }
 
 /**
+ * The id TanStack gives a column: `id`, else `accessorKey` with dots replaced
+ * by underscores, else a string `header`. Unlike `getColumnId`, this matches
+ * the ids TanStack keys its column order by.
+ */
+function getTanStackColumnId<TData>(col: ColumnDef<TData>) {
+  if (col.id) {
+    return col.id
+  }
+  if ('accessorKey' in col && col.accessorKey) {
+    return String(col.accessorKey).replaceAll('.', '_')
+  }
+  return typeof col.header === 'string' ? col.header : undefined
+}
+
+/** Collects the column ids TanStack resolves from a list of column defs */
+export function extractTanStackColumnIds<TData>(
+  columns: ColumnDef<TData>[]
+): string[] {
+  return columns
+    .map((col) => getTanStackColumnId(col))
+    .filter((id): id is string => Boolean(id))
+}
+
+/**
  * multiSelect filterFn — passes when the filter array is empty or includes the
  * cell value (OR semantics across the selected options).
  */

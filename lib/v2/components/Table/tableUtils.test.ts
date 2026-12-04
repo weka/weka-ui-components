@@ -12,6 +12,7 @@ import { FILTER_TYPES } from '#v2/utils/consts'
 import {
   buildTableColumns,
   extractColumnIds,
+  extractTanStackColumnIds,
   getCanShowFilter,
   isSortableColumn,
   multiSelectFilterFn,
@@ -218,5 +219,22 @@ describe('buildTableColumns filterFn defaults', () => {
     )
     expect(plainColumn.filterFn).toBeUndefined()
     expect(rangeColumn.filterFn).toBeUndefined()
+  })
+})
+
+describe('extractTanStackColumnIds', () => {
+  it('resolves ids the way TanStack does', () => {
+    const columns: ColumnDef<Row>[] = [
+      { accessorKey: 'name' },
+      { id: 'region' },
+      { accessorKey: 'owner.name' },
+      { accessorFn: (row) => row.region, header: 'Location' }
+    ]
+    expect(extractTanStackColumnIds(columns)).toEqual([
+      'name',
+      'region',
+      'owner_name',
+      'Location'
+    ])
   })
 })
