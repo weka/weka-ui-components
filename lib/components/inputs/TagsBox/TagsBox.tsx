@@ -1,7 +1,14 @@
 import type { KeyboardEvent, MouseEvent, ReactElement } from 'react'
+import type {
+  ActionMeta,
+  InputActionMeta,
+  MenuPosition,
+  MultiValue,
+  SelectInstance
+} from 'react-select'
+import type { TagOption, TagsBoxTagContextValue } from './tagsBoxTagContext'
 
-import React, { useEffect, useState } from 'react'
-import { type MenuPosition, type MultiValue } from 'react-select'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import CreatableSelect from 'react-select/creatable'
 import { FormControl } from '@mui/material'
 import clsx from 'clsx'
@@ -13,11 +20,29 @@ import { useHighlightInput } from '#hooks'
 
 import Tooltip from '../../Tooltip'
 
+import { insertTags, splitTags, TAG_SEPARATOR } from './tagsBoxUtils'
+import { TagsBoxTagContext } from './tagsBoxTagContext'
+import TagsBoxTagLabel from './TagsBoxTagLabel'
+
 import './tagsBox.scss'
 
-const TAG_SEPARATOR = ','
-
 const { Info } = svgs
+
+const SELECT_COMPONENTS = {
+  DropdownIndicator: null,
+  MultiValueLabel: TagsBoxTagLabel
+}
+
+const INPUT_ACTIONS = {
+  INPUT_BLUR: 'input-blur',
+  MENU_CLOSE: 'menu-close',
+  SET_VALUE: 'set-value'
+} as const
+
+const SELECT_ACTIONS = {
+  CLEAR: 'clear',
+  CREATE_OPTION: 'create-option'
+} as const
 
 export interface TagsBoxProps {
   onChange: (newVal: any) => void
@@ -38,12 +63,23 @@ export interface TagsBoxProps {
   expandInputOnFocus?: boolean
   isHighlighted?: boolean
   isScrolledInto?: boolean
+  /**
+   * Tooltip shown when hovering a tag; a string is shown as plain text.
+   * Without it, a tag shows its text as a tooltip only when the text is cut
+   * off
+   */
+  getTagTooltip?: (tag: string) => ReactElement | string
+  /**
+   * Clicking a tag moves its text into the input for editing; committing puts
+   * the edited tag back in its place, Escape or leaving the field cancels
+   */
+  isEditable?: boolean
 }
 
 function TagsBox({
   label,
   onChange,
-  value = [],
+  value,
   error,
   placeholder,
   wrapperClass = EMPTY_STRING,
@@ -57,26 +93,38 @@ function TagsBox({
   expandInputOnFocus = true,
   isHighlighted,
   isScrolledInto,
+  getTagTooltip,
+  isEditable = false,
   ...rest
 }: TagsBoxProps) {
+  const tags: string[] = value ?? []
   const [editValue, setEditValue] = useState(EMPTY_STRING)
   const [editValueError, setEditErrorValue] = useState(false)
-  const [displayValue, setDisplayValue] = useState([])
-  const tagsBoxRef = React.useRef<HTMLInputElement | null>(null)
+  const [editedTag, setEditedTag] = useState<string | null>(null)
+  const tagsBoxRef = useRef<HTMLInputElement | null>(null)
+  const selectRef = useRef<SelectInstance<TagOption, true>>(null)
   const highlighted = useHighlightInput({
     inputRef: tagsBoxRef,
     isHighlighted,
     isScrolledInto
   })
-  useEffect(() => {
-    setDisplayValue(value?.map(Utils.formatOption))
-  }, [JSON.stringify(value)])
+
+  const displayValue = tags
+    .filter((tag) => tag !== editedTag)
+    .map((tag) => Utils.formatOption(tag))
 
   useEffect(() => {
     if (editValueError) {
       setEditErrorValue(false)
     }
   }, [editValue])
+
+  useEffect(() => {
+    if (editedTag !== null) {
+      selectRef.current?.focus()
+      selectRef.current?.openMenu('first')
+    }
+  }, [editedTag])
 
   const wrapperClasses = clsx({
     [wrapperClass]: true,
@@ -86,48 +134,123 @@ function TagsBox({
     'is-highlighted': highlighted
   })
 
+  function stopEditing() {
+    setEditedTag(null)
+    setEditValue(EMPTY_STRING)
+  }
+
+  function commitEditValue() {
+    const inputTags = splitTags(editValue)
+    if (Utils.isEmpty(inputTags)) {
+      stopEditing()
+      return
+    }
+    if (tagsValidation(inputTags).length !== inputTags.length) {
+      setEditErrorValue(true)
+      return
+    }
+    const editedIndex = editedTag === null ? -1 : tags.indexOf(editedTag)
+    const newTags =
+      editedIndex === -1
+        ? insertTags(tags, editValue, tags.length)
+        : insertTags(tags, editValue, editedIndex, 1)
+    onChange(tagsValidation(newTags))
+    stopEditing()
+  }
+
   function onKeyDown(event: KeyboardEvent) {
-    const triggerKey = new Set([TAG_SEPARATOR, EVENT_KEYS.ENTER])
-    if (triggerKey.has(event.key)) {
-      if (editValue) {
-        event.preventDefault()
-      }
-      const deDuplicateValues = Array.from(
-        new Set(
-          `${value}${TAG_SEPARATOR}${editValue}`
-            .split(TAG_SEPARATOR)
-            .filter((tag) => tag)
-        )
-      )
-      if (Utils.isEmpty(tagsValidation([editValue]))) {
-        setEditErrorValue(true)
-      } else {
-        onChange(tagsValidation(deDuplicateValues))
-        setEditValue(EMPTY_STRING)
-      }
+    if (event.key === EVENT_KEYS.ESCAPE && editedTag !== null) {
+      event.preventDefault()
+      event.stopPropagation()
+      stopEditing()
+      return
+    }
+    const isCommitKey =
+      event.key === TAG_SEPARATOR || event.key === EVENT_KEYS.ENTER
+    const isTab = event.key === EVENT_KEYS.TAB && !event.shiftKey
+    if (!isCommitKey && !isTab) {
+      return
+    }
+    const hasTags = !Utils.isEmpty(splitTags(editValue))
+    // Without this, react-select would take Tab over and clear the input, so
+    // an invalid tag would vanish instead of staying with its error. With
+    // nothing typed, or with Shift, Tab moves the focus as usual
+    if (isTab && !hasTags) {
+      return
+    }
+    if (hasTags) {
+      event.preventDefault()
+      commitEditValue()
+      return
+    }
+    if (event.key === TAG_SEPARATOR) {
+      event.preventDefault()
+      return
+    }
+    if (editedTag !== null) {
+      event.preventDefault()
+      onChange(tags.filter((tag) => tag !== editedTag))
+      stopEditing()
     }
   }
 
   function onMouseClick(event: MouseEvent) {
     event.stopPropagation()
-    const deDuplicateValues = Array.from(
-      new Set(
-        `${value}${TAG_SEPARATOR}${editValue}`
-          .split(TAG_SEPARATOR)
-          .filter((tag) => tag)
-      )
-    )
-    if (Utils.isEmpty(tagsValidation([editValue]))) {
-      setEditErrorValue(true)
-    } else {
-      onChange(tagsValidation(deDuplicateValues))
-      setEditValue(EMPTY_STRING)
-    }
+    commitEditValue()
   }
 
-  function onChangeWrapper(newValue: MultiValue<Option>) {
+  function onInputChange(newValue: string, { action }: InputActionMeta) {
+    // react-select empties the input after it creates an option. Committing
+    // already empties it when the tags are valid, and invalid text must stay.
+    // closeMenuOnSelect is off for the same reason: closing would empty it too
+    if (action === INPUT_ACTIONS.SET_VALUE) {
+      return
+    }
+    if (editedTag !== null) {
+      if (action === INPUT_ACTIONS.INPUT_BLUR) {
+        stopEditing()
+        return
+      }
+      if (action === INPUT_ACTIONS.MENU_CLOSE) {
+        return
+      }
+    }
+    setEditValue(newValue)
+  }
+
+  function onChangeWrapper(
+    newValue: MultiValue<TagOption>,
+    { action, removedValue }: ActionMeta<TagOption>
+  ) {
+    if (action === SELECT_ACTIONS.CREATE_OPTION) {
+      commitEditValue()
+      return
+    }
+    if (action === SELECT_ACTIONS.CLEAR) {
+      stopEditing()
+      onChange([])
+      return
+    }
+    if (removedValue) {
+      onChange(tags.filter((tag) => tag !== removedValue.label))
+      return
+    }
     onChange(newValue.map((val) => val.label))
   }
+
+  const onTagEdit = useCallback((tag: string) => {
+    setEditedTag(tag)
+    setEditValue(tag)
+  }, [])
+
+  const tagContext = useMemo<TagsBoxTagContextValue>(
+    () => ({
+      getTagTooltip,
+      onTagEdit,
+      isEditable: isEditable && !disabled
+    }),
+    [getTagTooltip, isEditable, disabled, onTagEdit]
+  )
 
   return (
     <FormControl
@@ -143,34 +266,44 @@ function TagsBox({
           </Tooltip>
         )}
       </span>
-      <CreatableSelect
-        classNamePrefix='react-tagsbox'
-        components={{ DropdownIndicator: null }}
-        inputValue={editValue}
-        isClearable={isClearable}
-        isDisabled={disabled}
-        isMulti
-        noOptionsMessage={() => null}
-        onChange={onChangeWrapper}
-        onInputChange={setEditValue}
-        onKeyDown={onKeyDown}
-        placeholder={placeholder}
-        value={displayValue}
-        formatCreateLabel={(userInput) => (
-          <div
-            className='tags-user-input-preview'
-            onClick={onMouseClick}
-          >
-            {`'${userInput}'`}
-            {editValueError ? (
-              <span className='tags-invalid'>
-                {` - ${invalidTagText || 'Invalid value'}`}
-              </span>
-            ) : null}
-          </div>
-        )}
-        {...rest}
-      />
+      <TagsBoxTagContext.Provider value={tagContext}>
+        <CreatableSelect<TagOption, true>
+          ref={selectRef}
+          // While a tag is edited, Backspace in its emptied text would
+          // remove the last tag
+          backspaceRemovesValue={editedTag === null}
+          // On touch devices react-select blurs the input after a selection,
+          // and the blur would cancel an edit whose commit was rejected
+          blurInputOnSelect={false}
+          classNamePrefix='react-tagsbox'
+          closeMenuOnSelect={false}
+          components={SELECT_COMPONENTS}
+          inputValue={editValue}
+          isClearable={isClearable}
+          isDisabled={disabled}
+          isMulti
+          noOptionsMessage={() => null}
+          onChange={onChangeWrapper}
+          onInputChange={onInputChange}
+          onKeyDown={onKeyDown}
+          placeholder={placeholder}
+          value={displayValue}
+          formatCreateLabel={(userInput) => (
+            <div
+              className='tags-user-input-preview'
+              onClick={onMouseClick}
+            >
+              {`'${userInput}'`}
+              {editValueError ? (
+                <span className='tags-invalid'>
+                  {` - ${invalidTagText || 'Invalid value'}`}
+                </span>
+              ) : null}
+            </div>
+          )}
+          {...rest}
+        />
+      </TagsBoxTagContext.Provider>
       <span className='tags-box-error capitalize-first-letter'>
         {editValueError || error}
       </span>
