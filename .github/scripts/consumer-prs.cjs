@@ -215,7 +215,7 @@ function compareStableTags(a, b) {
 }
 
 /**
- * Highest stable weka-ui-components release, or null if releases cannot be listed. v2-release.yml
+ * Highest stable weka-ui-components release, or null if releases cannot be listed. release.yml
  * creates the GitHub release only after publishing, so unlike a bare tag it is installable. Stable
  * tags are compared instead of GitHub's "latest release", which can point at a beta.
  */

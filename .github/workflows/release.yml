@@ -1,0 +1,270 @@
+name: Release
+
+# workflow_dispatch lets a workflow that merges with GITHUB_TOKEN start the release, because such a
+# merge starts no push workflows. It also releases main by hand.
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+      pull-requests: read
+    outputs:
+      released: ${{ steps.plan.outputs.released }}
+      tag: ${{ steps.plan.outputs.tag }}
+      tickets: ${{ steps.changes.outputs.tickets }}
+      prs: ${{ steps.changes.outputs.prs }}
+    env:
+      STABLE_TAG_RE: '^v[0-9]+\.[0-9]+\.[0-9]+$'
+
+    steps:
+      # No stored credentials: dependency install scripts run in this job, and the token stays out of
+      # their reach. The tag is created through the API instead of git push.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Plan release
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          release_exists() {
+            local err
+            if err=$(gh api "repos/$REPO/releases/tags/$1" --silent 2>&1); then
+              return 0
+            fi
+            if grep -q 'HTTP 404' <<< "$err"; then
+              return 1
+            fi
+            echo "::error::Could not check the release of $1: $err"
+            exit 1
+          }
+          # The squash subject's (#N) is read first because the commit-to-PR index can lag right after a
+          # merge, and an empty answer would silently turn a patch or major release into a minor one.
+          find_pr() {
+            local number pr attempt
+            number=$(git log -1 --format=%s "$1" | grep -oE '\(#[0-9]+\)$' | tr -d '(#)' || true)
+            if [ -n "$number" ] && pr=$(gh api "repos/$REPO/pulls/$number" 2> /dev/null) &&
+              jq -e --arg c "$1" '.merge_commit_sha == $c and .base.ref == "main"' <<< "$pr" > /dev/null; then
+              echo "$pr"
+              return 0
+            fi
+            for attempt in 1 2 3; do
+              pr=$(gh api "repos/$REPO/commits/$1/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main")] | first // empty') || return 1
+              if [ -n "$pr" ]; then
+                echo "$pr"
+                return 0
+              fi
+              if [ "$attempt" -lt 3 ]; then
+                sleep 10
+              fi
+            done
+          }
+          skip() {
+            echo "::notice::$1"
+            echo "released=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+
+          # Only tags on main count: a stable tag pushed on another branch must not take over the numbering.
+          if ! git rev-parse --verify -q origin/main > /dev/null; then
+            echo "::error::origin/main is missing from the checkout"
+            exit 1
+          fi
+          STABLE_TAGS=$(git tag -l --sort=v:refname --merged origin/main | grep -E "$STABLE_TAG_RE" || true)
+          LATEST_TAG=$(tail -1 <<< "$STABLE_TAGS")
+          if [ -z "$LATEST_TAG" ]; then
+            echo "::error::No stable vX.Y.Z tag found to bump from"
+            exit 1
+          fi
+          TAG=$(git tag --points-at "$SHA" | grep -E "$STABLE_TAG_RE" | sort -V | tail -1 || true)
+
+          if [ -n "$TAG" ]; then
+            if release_exists "$TAG"; then
+              skip "$SHA is already released as $TAG, nothing to do"
+            fi
+            # Finishing an older tag after a newer release would move the registry's latest version back.
+            if [ "$TAG" != "$LATEST_TAG" ]; then
+              skip "$TAG was never released, and $LATEST_TAG already includes its changes"
+            fi
+            # A tag without a GitHub Release is left by an earlier run that failed after tagging, so
+            # this re-run finishes that version instead of skipping it or picking a new one.
+            echo "::notice::Finishing $TAG, which an earlier run tagged but did not release"
+            NEW_TAG=false
+          else
+            # A re-run of an older commit that a newer release already includes would publish old code
+            # as the newest version.
+            STATUS=0
+            git merge-base --is-ancestor "$LATEST_TAG" "$SHA" || STATUS=$?
+            if [ "$STATUS" -eq 1 ]; then
+              skip "$LATEST_TAG already includes $SHA, nothing to do"
+            elif [ "$STATUS" -ne 0 ]; then
+              echo "::error::git merge-base failed with status $STATUS"
+              exit 1
+            fi
+            NEW_TAG=true
+
+            # Runs queued behind a running release replace each other, so one release can cover several
+            # merged PRs. The bump is the highest any of them asks for.
+            BUMP_RANK=0
+            for COMMIT in $(git rev-list --first-parent "$LATEST_TAG..$SHA"); do
+              PR=$(find_pr "$COMMIT")
+              RANK=2
+              if [ -z "$PR" ]; then
+                echo "::notice::No merged PR found for $COMMIT, counting it as a minor change"
+              else
+                LABELS=$(jq -r '.labels[].name' <<< "$PR")
+                if grep -qx 'major' <<< "$LABELS"; then
+                  RANK=3
+                elif grep -qx 'patch' <<< "$LABELS"; then
+                  RANK=1
+                fi
+                echo "::notice::PR #$(jq -r '.number' <<< "$PR") asks for a $(cut -d' ' -f"$RANK" <<< 'patch minor major') bump"
+              fi
+              if [ "$RANK" -gt "$BUMP_RANK" ]; then
+                BUMP_RANK=$RANK
+              fi
+            done
+
+            IFS='.' read -r MAJOR MINOR PATCH <<< "${LATEST_TAG#v}"
+            case "$BUMP_RANK" in
+              3) TAG="v$((MAJOR + 1)).0.0" ;;
+              1) TAG="v$MAJOR.$MINOR.$((PATCH + 1))" ;;
+              *) TAG="v$MAJOR.$((MINOR + 1)).0" ;;
+            esac
+            if git rev-parse --verify -q "refs/tags/$TAG" > /dev/null; then
+              echo "::error::$TAG already exists on a commit outside main; delete it or tag main past it"
+              exit 1
+            fi
+          fi
+
+          # Changes are counted from the last released tag, so the tickets and PRs of a tag that was never
+          # released go out with this release.
+          PREV_TAG=""
+          for OLDER in $(awk -v t="$TAG" '$0 == t { exit } { print }' <<< "$STABLE_TAGS" | tac); do
+            if release_exists "$OLDER"; then
+              PREV_TAG=$OLDER
+              break
+            fi
+          done
+          if [ -z "$PREV_TAG" ]; then
+            echo "::error::No released stable tag before $TAG"
+            exit 1
+          fi
+          echo "$PREV_TAG -> $TAG"
+
+          {
+            echo "released=true"
+            echo "new_tag=$NEW_TAG"
+            echo "prev_tag=$PREV_TAG"
+            echo "version=${TAG#v}"
+            echo "tag=$TAG"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Extract tickets and PRs
+        id: changes
+        if: steps.plan.outputs.released == 'true'
+        env:
+          PREV_TAG: ${{ steps.plan.outputs.prev_tag }}
+        run: |
+          # Subjects only: a squash subject is the PR title, while the body can mention unrelated
+          # tickets that would bump or suppress the wrong consumer PRs. All-zero tickets (WH-0000)
+          # are "no ticket" placeholders.
+          SUBJECTS=$(git log --format='%s' "$PREV_TAG..HEAD")
+          TICKETS=$(grep -oE '(WH|WEKAPP)-[0-9]+' <<< "$SUBJECTS" | grep -vE -- '-0+$' | sort -u | tr '\n' ',' || true)
+          PRS=$(grep -oE '\(#[0-9]+\)$' <<< "$SUBJECTS" | tr -d '(#)' | sort -un | tr '\n' ',' || true)
+          echo "tickets=${TICKETS%,}" >> "$GITHUB_OUTPUT"
+          echo "prs=${PRS%,}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        if: steps.plan.outputs.released == 'true'
+        with:
+          node-version: '24'
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@weka'
+
+      - name: Install dependencies
+        if: steps.plan.outputs.released == 'true'
+        run: |
+          corepack enable
+          yarn install --immutable
+
+      - name: Set version in the working copy
+        if: steps.plan.outputs.released == 'true'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: npm version "$VERSION" --no-git-tag-version --allow-same-version
+
+      - name: Build
+        if: steps.plan.outputs.released == 'true'
+        run: yarn build
+
+      - name: Test
+        if: steps.plan.outputs.released == 'true'
+        run: yarn test:run
+
+      # Tagged before publishing so a failed publish never leaves its version number for the next merge
+      # to reuse; re-running the failed run finishes that version (see the plan step).
+      - name: Tag
+        if: steps.plan.outputs.new_tag == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          SHA: ${{ github.sha }}
+        run: gh api "repos/$REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" --silent
+
+      - name: Publish to GitHub Packages
+        if: steps.plan.outputs.released == 'true'
+        env:
+          NPM_TOKEN: ${{ github.token }}
+          NODE_AUTH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          # npm view prints nothing, and still succeeds, for a version that is not published.
+          if [ -n "$(npm view "$(jq -r .name package.json)@$VERSION" version 2> /dev/null)" ]; then
+            echo "::notice::$VERSION is already published"
+            exit 0
+          fi
+          yarn config set npmScopes.weka.npmRegistryServer "https://npm.pkg.github.com"
+          yarn config set npmScopes.weka.npmAuthToken "$NPM_TOKEN"
+          yarn npm publish
+
+      - name: Create GitHub Release
+        if: steps.plan.outputs.released == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          PREV_TAG: ${{ steps.plan.outputs.prev_tag }}
+        run: gh release create "$TAG" --verify-tag --generate-notes --notes-start-tag "$PREV_TAG"
+
+  update-consumers:
+    needs: publish
+    if: needs.publish.outputs.released == 'true'
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/update-consumers.yml
+    with:
+      version: ${{ needs.publish.outputs.tag }}
+      tickets: ${{ needs.publish.outputs.tickets }}
+      prs: ${{ needs.publish.outputs.prs }}
+    secrets: inherit

@@ -1,6 +1,6 @@
 name: Update Consumers
 
-# Called by v2-release.yml after a successful publish.
+# Called by release.yml after a successful publish.
 # Finds open PRs in every repo listed in .github/consumer-targets.json that
 # share a release ticket (WH-xxx or WEKAPP-xxx) and bumps their @weka/weka-ui-components
 # dependency to the released version. When a repo has multiple configured
