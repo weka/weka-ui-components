@@ -63,7 +63,12 @@ jobs:
             exit 0
           }
 
-          STABLE_TAGS=$(git tag -l --sort=v:refname | grep -E "$STABLE_TAG_RE" || true)
+          # Only tags on main count: a stable tag pushed on another branch must not take over the numbering.
+          if ! git rev-parse --verify -q origin/main > /dev/null; then
+            echo "::error::origin/main is missing from the checkout"
+            exit 1
+          fi
+          STABLE_TAGS=$(git tag -l --sort=v:refname --merged origin/main | grep -E "$STABLE_TAG_RE" || true)
           LATEST_TAG=$(tail -1 <<< "$STABLE_TAGS")
           if [ -z "$LATEST_TAG" ]; then
             echo "::error::No stable vX.Y.Z tag found to bump from"
@@ -86,8 +91,13 @@ jobs:
           else
             # A re-run of an older commit that a newer release already includes would publish old code
             # as the newest version.
-            if ! git merge-base --is-ancestor "$LATEST_TAG" "$SHA"; then
+            STATUS=0
+            git merge-base --is-ancestor "$LATEST_TAG" "$SHA" || STATUS=$?
+            if [ "$STATUS" -eq 1 ]; then
               skip "$LATEST_TAG already includes $SHA, nothing to do"
+            elif [ "$STATUS" -ne 0 ]; then
+              echo "::error::git merge-base failed with status $STATUS"
+              exit 1
             fi
             NEW_TAG=true
 
@@ -119,6 +129,10 @@ jobs:
               1) TAG="v$MAJOR.$MINOR.$((PATCH + 1))" ;;
               *) TAG="v$MAJOR.$((MINOR + 1)).0" ;;
             esac
+            if git rev-parse --verify -q "refs/tags/$TAG" > /dev/null; then
+              echo "::error::$TAG already exists on a commit outside main; delete it or tag main past it"
+              exit 1
+            fi
           fi
 
           # Changes are counted from the last released tag, so the tickets and PRs of a tag that was never
