@@ -536,3 +536,81 @@ thead.tableHeader {
   display: flex;
   flex-direction: column;
 }
+
+.movableHeader,
+.movableHeader .sortableHeader {
+  cursor: grab;
+}
+
+.columnDragging,
+.columnDragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+
+.columnDragOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 99998;
+}
+
+.columnDragGhost {
+  position: fixed;
+  z-index: 99999;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--gray-300-700);
+  border-radius: 4px;
+  background: var(--gray-50-950);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
+  color: var(--gray-950-20);
+  box-sizing: border-box;
+  pointer-events: none;
+  white-space: nowrap;
+
+  svg {
+    flex-shrink: 0;
+  }
+}
+
+.columnDragGhostLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.columnDragGhostBlocked {
+  border-color: var(--red-500);
+  background: var(--red-50-950);
+  color: var(--red-600-400);
+}
+
+.movableHeader {
+  transition: background-color 0.15s ease;
+}
+
+// Set for the whole life of the cell, not only while dragged: when a dragged
+// cell lost its own background and stacking at drop, Chrome stopped painting
+// the row background behind it, leaving the column in the table's background
+// (even when the row was selected) until each cell was hovered. A drag now
+// changes nothing here but the z-index value.
+.movableCell {
+  position: relative;
+  z-index: 1;
+  background-color: inherit;
+}
+
+// Above the columns sliding past it, below the sticky columns (z-index 3).
+.draggingHeader {
+  position: relative;
+  z-index: 2;
+  background-color: var(--gray-150-850);
+}
+
+.draggingCell {
+  z-index: 2;
+}

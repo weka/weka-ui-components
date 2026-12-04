@@ -36,7 +36,9 @@ function setup(
       grouping,
       expanded: {},
       setExpanded: vi.fn(),
-      endless
+      endless,
+      columnOrder: [],
+      handleColumnOrderChange: vi.fn()
     })
   )
 }
