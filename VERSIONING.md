@@ -41,28 +41,25 @@ This package uses [Semantic Versioning](https://semver.org/) and is published to
 
 ## Automatic Publishing
 
-Releases happen **automatically** when a PR is merged to `main`:
+Releases happen **automatically** when a PR is merged to `main`. The `release` workflow:
 
-1. The `auto-release` workflow detects the merge
-2. It checks the PR labels to determine the bump type
-3. It bumps the version, commits, and creates a v-prefixed tag
-4. The tag triggers `v2-release` → builds, tests, and publishes to GitHub Packages
+1. Reads the merged PR's labels to determine the bump type
+2. Builds and tests
+3. Tags the commit with a v-prefixed tag, publishes to GitHub Packages and creates the GitHub Release
+
+The `version` in `package.json` on `main` is not updated. The released version lives in the git tags, GitHub Releases and the registry.
+
+If a release fails, re-run it from the Actions tab (`release` workflow, "Run workflow" on `main`).
 
 ### Bump types
 
-| Bump type | How to trigger                                     | Example           |
-| --------- | -------------------------------------------------- | ----------------- |
-| **Minor** | Merge a PR (default)                               | `4.1.0` → `4.2.0` |
-| **Patch** | Add the `patch` label to the PR before merging     | `4.2.0` → `4.2.1` |
-| **Major** | Manual: `git tag v5.0.0 && git push origin v5.0.0` | `4.9.0` → `5.0.0` |
+| Bump type | How to trigger                                 | Example           |
+| --------- | ---------------------------------------------- | ----------------- |
+| **Minor** | Merge a PR (default)                           | `4.1.0` → `4.2.0` |
+| **Patch** | Add the `patch` label to the PR before merging | `4.2.0` → `4.2.1` |
+| **Major** | Add the `major` label to the PR before merging | `4.9.0` → `5.0.0` |
 
-### Pre-release (beta)
-
-For testing in parent repos before an official release:
-
-```bash
-yarn release:beta    # 4.0.0-beta.2 → 4.0.0-beta.3
-```
+If both labels are set, `major` wins.
 
 ---
 
@@ -160,21 +157,6 @@ To switch to semver:
    "@weka/weka-ui-components": "^4.0.0"
    ```
    Then `yarn install` again.
-
-### Pre-release versions (beta testing)
-
-For testing in a parent repo via the registry (without local linking):
-
-```bash
-# In weka-ui-components:
-yarn release:beta    # bumps, commits, tags, pushes — CI publishes automatically
-```
-
-Parent project can test with:
-
-```bash
-yarn add @weka/weka-ui-components@4.0.0-beta.3
-```
 
 ---
 

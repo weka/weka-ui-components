@@ -14,7 +14,7 @@ This package contains React components that should be used while developing UI f
 To release a new version of the package:
 
 1. Open a pull request to the `main` branch.
-2. A new release will be created for each merged PR.
+2. A new release will be created for each merged PR: minor by default, or add the `patch` or `major` label before merging.
 
 ## Storybook
 

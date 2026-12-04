@@ -185,7 +185,4 @@ After adding new v2 components:
 
 ## Versioning
 
-- `release:patch` — bug fixes
-- `release:minor` — new components or features
-- `release:major` — breaking changes
-- `release:beta` — pre-release versions
+Merging a PR to `main` releases a new version (see `VERSIONING.md`): minor by default, `patch` label for a patch, `major` label for a major.
