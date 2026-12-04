@@ -46,52 +46,93 @@ jobs:
           SHA: ${{ github.sha }}
           REPO: ${{ github.repository }}
         run: |
+          release_exists() {
+            local err
+            if err=$(gh api "repos/$REPO/releases/tags/$1" --silent 2>&1); then
+              return 0
+            fi
+            if grep -q 'HTTP 404' <<< "$err"; then
+              return 1
+            fi
+            echo "::error::Could not check the release of $1: $err"
+            exit 1
+          }
+          skip() {
+            echo "::notice::$1"
+            echo "released=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+
           STABLE_TAGS=$(git tag -l --sort=v:refname | grep -E "$STABLE_TAG_RE" || true)
+          LATEST_TAG=$(tail -1 <<< "$STABLE_TAGS")
+          if [ -z "$LATEST_TAG" ]; then
+            echo "::error::No stable vX.Y.Z tag found to bump from"
+            exit 1
+          fi
           TAG=$(git tag --points-at "$SHA" | grep -E "$STABLE_TAG_RE" | sort -V | tail -1 || true)
 
           if [ -n "$TAG" ]; then
-            if gh release view "$TAG" --repo "$REPO" > /dev/null 2>&1; then
-              echo "::notice::$SHA is already released as $TAG, nothing to do"
-              echo "released=false" >> "$GITHUB_OUTPUT"
-              exit 0
+            if release_exists "$TAG"; then
+              skip "$SHA is already released as $TAG, nothing to do"
+            fi
+            # Finishing an older tag after a newer release would move the registry's latest version back.
+            if [ "$TAG" != "$LATEST_TAG" ]; then
+              skip "$TAG was never released, and $LATEST_TAG already includes its changes"
             fi
             # A tag without a GitHub Release is left by an earlier run that failed after tagging, so
             # this re-run finishes that version instead of skipping it or picking a new one.
             echo "::notice::Finishing $TAG, which an earlier run tagged but did not release"
             NEW_TAG=false
-            PREV_TAG=$(grep -B1 -xF "$TAG" <<< "$STABLE_TAGS" | head -1)
-            if [ "$PREV_TAG" = "$TAG" ]; then
-              echo "::error::No stable tag before $TAG"
-              exit 1
-            fi
           else
+            # A re-run of an older commit that a newer release already includes would publish old code
+            # as the newest version.
+            if ! git merge-base --is-ancestor "$LATEST_TAG" "$SHA"; then
+              skip "$LATEST_TAG already includes $SHA, nothing to do"
+            fi
             NEW_TAG=true
-            PREV_TAG=$(tail -1 <<< "$STABLE_TAGS")
-            if [ -z "$PREV_TAG" ]; then
-              echo "::error::No stable vX.Y.Z tag found to bump from"
-              exit 1
-            fi
 
-            PR=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main")] | first // empty')
-            BUMP=minor
-            if [ -z "$PR" ]; then
-              echo "::notice::No merged PR found for $SHA, defaulting to a minor bump"
-            else
-              LABELS=$(jq -r '.labels[].name' <<< "$PR")
-              if grep -qx 'major' <<< "$LABELS"; then
-                BUMP=major
-              elif grep -qx 'patch' <<< "$LABELS"; then
-                BUMP=patch
+            # Runs queued behind a running release replace each other, so one release can cover several
+            # merged PRs. The bump is the highest any of them asks for.
+            BUMP_RANK=0
+            for COMMIT in $(git rev-list --first-parent "$LATEST_TAG..$SHA"); do
+              PR=$(gh api "repos/$REPO/commits/$COMMIT/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main")] | first // empty')
+              RANK=2
+              if [ -z "$PR" ]; then
+                echo "::notice::No merged PR found for $COMMIT, counting it as a minor change"
+              else
+                LABELS=$(jq -r '.labels[].name' <<< "$PR")
+                if grep -qx 'major' <<< "$LABELS"; then
+                  RANK=3
+                elif grep -qx 'patch' <<< "$LABELS"; then
+                  RANK=1
+                fi
+                echo "::notice::PR #$(jq -r '.number' <<< "$PR") asks for a $(cut -d' ' -f"$RANK" <<< 'patch minor major') bump"
               fi
-              echo "PR #$(jq -r '.number' <<< "$PR") -> $BUMP bump"
-            fi
+              if [ "$RANK" -gt "$BUMP_RANK" ]; then
+                BUMP_RANK=$RANK
+              fi
+            done
 
-            IFS='.' read -r MAJOR MINOR PATCH <<< "${PREV_TAG#v}"
-            case "$BUMP" in
-              major) TAG="v$((MAJOR + 1)).0.0" ;;
-              patch) TAG="v$MAJOR.$MINOR.$((PATCH + 1))" ;;
+            IFS='.' read -r MAJOR MINOR PATCH <<< "${LATEST_TAG#v}"
+            case "$BUMP_RANK" in
+              3) TAG="v$((MAJOR + 1)).0.0" ;;
+              1) TAG="v$MAJOR.$MINOR.$((PATCH + 1))" ;;
               *) TAG="v$MAJOR.$((MINOR + 1)).0" ;;
             esac
+          fi
+
+          # Changes are counted from the last released tag, so the tickets and PRs of a tag that was never
+          # released go out with this release.
+          PREV_TAG=""
+          for OLDER in $(awk -v t="$TAG" '$0 == t { exit } { print }' <<< "$STABLE_TAGS" | tac); do
+            if release_exists "$OLDER"; then
+              PREV_TAG=$OLDER
+              break
+            fi
+          done
+          if [ -z "$PREV_TAG" ]; then
+            echo "::error::No released stable tag before $TAG"
+            exit 1
           fi
           echo "$PREV_TAG -> $TAG"
 
@@ -177,7 +218,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.plan.outputs.tag }}
-        run: gh release create "$TAG" --verify-tag --generate-notes
+          PREV_TAG: ${{ steps.plan.outputs.prev_tag }}
+        run: gh release create "$TAG" --verify-tag --generate-notes --notes-start-tag "$PREV_TAG"
 
   update-consumers:
     needs: publish
