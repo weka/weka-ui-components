@@ -48,13 +48,16 @@ const search = (query: string) => {
 beforeEach(() => {
   cleanup()
   // The virtualised menu renders nothing unless its scroll container reports a
-  // non-zero offset size, which happy-dom never does.
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(
-    MENU_SIZE
-  )
-  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(
-    MENU_SIZE
-  )
+  // non-zero size, which happy-dom never does. virtual-core reads the container
+  // from client* and measures rows from offset*.
+  for (const prop of [
+    'offsetHeight',
+    'offsetWidth',
+    'clientHeight',
+    'clientWidth'
+  ] as const) {
+    vi.spyOn(HTMLElement.prototype, prop, 'get').mockReturnValue(MENU_SIZE)
+  }
 })
 
 afterEach(() => {
