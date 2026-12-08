@@ -12,6 +12,6 @@ jobs:
   relay:
     runs-on: ubuntu-latest
     steps:
-      - run: echo "Review event on PR #$PR"
+      - run: 'echo "Review event on PR #$PR"'
         env:
           PR: ${{ github.event.pull_request.number }}

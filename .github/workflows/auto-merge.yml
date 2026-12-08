@@ -22,6 +22,9 @@ concurrency:
 
 jobs:
   auto-merge:
+    # pull_request_target and workflow_dispatch run the copy on the PR's base or the chosen branch, which
+    # may hold another policy while still merging into main.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
