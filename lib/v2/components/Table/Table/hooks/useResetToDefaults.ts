@@ -13,8 +13,8 @@ interface UseResetToDefaultsParams<TData> {
   defaultSortColumn?: string
   defaultSortDirection: SortDirection
   onResetToDefaults?: () => void
-  /** Returns the column order to the definitions' and reports it. */
-  resetColumnOrder: () => void
+  /** Reports the definitions' column order through `onColumnOrderChange`. */
+  reportDefaultColumnOrder: () => void
 }
 
 /**
@@ -37,7 +37,7 @@ export function useResetToDefaults<TData>({
   defaultSortColumn,
   defaultSortDirection,
   onResetToDefaults,
-  resetColumnOrder
+  reportDefaultColumnOrder
 }: UseResetToDefaultsParams<TData>) {
   const isResetPendingRef = useRef(false)
   const [resetRequestCount, setResetRequestCount] = useState(0)
@@ -56,7 +56,8 @@ export function useResetToDefaults<TData>({
 
   return () => {
     table.resetColumnSizing(true)
-    resetColumnOrder()
+    table.resetColumnOrder(true)
+    reportDefaultColumnOrder()
     table.setColumnVisibility(
       defaultColumnVisibility ?? deriveDefaultVisibility(columns)
     )

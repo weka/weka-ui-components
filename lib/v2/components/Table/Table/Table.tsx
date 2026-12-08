@@ -380,7 +380,7 @@ export function Table<TData = unknown>({
     ghostRef,
     handleColumnOrderChange,
     isColumnMovable,
-    resetColumnOrder,
+    reportDefaultColumnOrder,
     startColumnDrag
   } = useColumnReorder({
     columns,
@@ -523,7 +523,7 @@ export function Table<TData = unknown>({
     defaultSortColumn,
     defaultSortDirection,
     onResetToDefaults,
-    resetColumnOrder
+    reportDefaultColumnOrder
   })
 
   useEffect(() => {

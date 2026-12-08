@@ -201,6 +201,39 @@ describe('Table column reorder', () => {
   })
 })
 
+describe('Table column order without columnReorder', () => {
+  mockColumnLayout()
+
+  it('keeps applying column order set through the table instance', () => {
+    const ownerFirst = [OWNER, NAME, REGION, STATUS]
+    const columnsWithOrderControl: typeof COLUMNS = [
+      {
+        accessorKey: NAME,
+        enableSorting: false,
+        header: ({ table }) => (
+          <button
+            onClick={() => table.setColumnOrder(ownerFirst)}
+            type='button'
+          >
+            Owner first
+          </button>
+        )
+      },
+      ...COLUMNS.slice(1)
+    ]
+    render(
+      <Table
+        columns={columnsWithOrderControl}
+        data={DATA}
+      />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Owner first' }))
+
+    expect(getHeaderOrder()).toEqual(ownerFirst)
+  })
+})
+
 describe('Table column drag feedback', () => {
   mockColumnLayout()
 

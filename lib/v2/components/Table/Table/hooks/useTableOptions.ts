@@ -51,7 +51,8 @@ interface UseTableOptionsParams<TData> {
   setExpanded: OnChangeFn<ExpandedState>
   endless: boolean
   initialColumnSizing?: ColumnSizingState
-  columnOrder: ColumnOrderState
+  /** Left to TanStack's own state when omitted, i.e. while reordering is off. */
+  columnOrder?: ColumnOrderState
   handleColumnOrderChange: OnChangeFn<ColumnOrderState>
 }
 
@@ -98,7 +99,7 @@ export function useTableOptions<TData>({
         sorting,
         columnFilters,
         columnVisibility,
-        columnOrder,
+        ...(columnOrder && { columnOrder }),
         pagination: {
           pageIndex: currentPage - FIRST_PAGE,
           pageSize: effectivePageSize
@@ -108,7 +109,7 @@ export function useTableOptions<TData>({
       onSortingChange: setSorting,
       onColumnFiltersChange: setColumnFilters,
       onColumnVisibilityChange: handleColumnVisibilityChange,
-      onColumnOrderChange: handleColumnOrderChange,
+      ...(columnOrder && { onColumnOrderChange: handleColumnOrderChange }),
       defaultColumn: {
         size: DEFAULT_COLUMN_SIZE,
         minSize: MIN_COLUMN_SIZE,

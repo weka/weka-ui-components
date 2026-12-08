@@ -203,7 +203,7 @@ function usePendingColumnShift(
  * pointer within the table and turns red over locked columns; columns slide
  * into place as the pointer crosses them, and holding the pointer near an
  * edge keeps scrolling. `onColumnOrderChange` fires once per drop, and on
- * `resetColumnOrder`, with the full order of the `columns` ids.
+ * `reportDefaultColumnOrder`, with the full order of the `columns` ids.
  */
 export function useColumnReorder<TData>({
   columns,
@@ -255,10 +255,8 @@ export function useColumnReorder<TData>({
     [columnOrder]
   )
 
-  const resetColumnOrder = () => {
-    setSavedOrder(EMPTY_ORDER)
+  const reportDefaultColumnOrder = () =>
     onColumnOrderChangeRef.current?.(resolveOrder(EMPTY_ORDER))
-  }
 
   const movableIdsRef = useLatestRef(movableIds)
   const resolveOrderRef = useLatestRef(resolveOrder)
@@ -428,13 +426,13 @@ export function useColumnReorder<TData>({
   }
 
   return {
-    columnOrder,
+    columnOrder: isEnabled ? columnOrder : undefined,
     dragGhost,
     draggingColumnId,
     ghostRef,
     handleColumnOrderChange,
     isColumnMovable,
-    resetColumnOrder,
+    reportDefaultColumnOrder,
     startColumnDrag: isEnabled ? startColumnDrag : undefined
   }
 }
