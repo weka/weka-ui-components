@@ -97,19 +97,19 @@ export interface TableProps<TData = unknown> {
   /**
    * Lets users reorder columns by dragging their headers; off when omitted.
    * Pass `{}` to make every column movable, or lock a number of leading and
-   * trailing columns. `pinFirstColumn` always locks the first visible column.
+   * trailing columns. `pinFirstColumn` locks the first visible column and those before it.
    * Works on flat column definitions; nested column groups are not supported.
    */
   columnReorder?: ColumnReorderConfig
   /** Column ids order to render on first paint, e.g. restored from storage. Ignored unless `columnReorder` is set. */
   initialColumnOrder?: ColumnOrderState
-  /** Called once per dropped column drag with the full order of `columns` ids. */
+  /** Called with the full order of `columns` ids once per dropped column drag, and on "Reset to defaults". */
   onColumnOrderChange?: (order: ColumnOrderState) => void
   /**
    * Turns the settings menu's reset item into "Reset to defaults": widths
    * and column order go back to the column definitions', visibility to `defaultColumnVisibility`
    * (or the `meta.defaultHidden` derivation) and sorting to the default sort,
-   * firing `onColumnVisibilityChange` and `onExternalSortingChange` as usual,
+   * firing `onColumnOrderChange`, `onColumnVisibilityChange` and `onExternalSortingChange` as usual,
    * then this callback runs.
    */
   onResetToDefaults?: () => void
@@ -380,6 +380,7 @@ export function Table<TData = unknown>({
     ghostRef,
     handleColumnOrderChange,
     isColumnMovable,
+    resetColumnOrder,
     startColumnDrag
   } = useColumnReorder({
     columns,
@@ -521,7 +522,8 @@ export function Table<TData = unknown>({
     defaultColumnVisibility,
     defaultSortColumn,
     defaultSortDirection,
-    onResetToDefaults
+    onResetToDefaults,
+    resetColumnOrder
   })
 
   useEffect(() => {

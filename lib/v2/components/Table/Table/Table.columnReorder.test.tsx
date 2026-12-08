@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   animate,
   BLOCKED_GHOST_CLASS,
+  COLUMN_IDS,
   COLUMN_WIDTH,
   columnCenterX,
   COLUMNS,
@@ -24,11 +25,20 @@ import {
   MOVABLE_CELL_CLASS,
   moveMouse,
   OVERLAY_TESTID,
+  ROW,
   ROW_ACTIONS,
+  ROW_HEIGHT,
   TABLE_BOUNDS
 } from './columnReorderTestUtils'
 import { Table } from './Table'
 import { COLUMN_ID_ATTR, ROW_ACTIONS_COLUMN_ID } from './tableConsts'
+
+const { NAME, REGION, STATUS, OWNER } = COLUMN_IDS
+
+const countAnimatedCells = (columnId: string) =>
+  animate.mock.contexts.filter(
+    (cell) => (cell as HTMLElement).getAttribute(COLUMN_ID_ATTR) === columnId
+  ).length
 
 describe('Table column reorder', () => {
   mockColumnLayout()
@@ -43,9 +53,9 @@ describe('Table column reorder', () => {
       />
     )
 
-    dragHeader('region', 'status')
+    dragHeader(REGION, STATUS)
 
-    expect(getHeaderOrder()).toEqual(['name', 'region', 'status', 'owner'])
+    expect(getHeaderOrder()).toEqual([NAME, REGION, STATUS, OWNER])
     expect(onColumnOrderChange).not.toHaveBeenCalled()
   })
 
@@ -60,9 +70,9 @@ describe('Table column reorder', () => {
       />
     )
 
-    dragHeader('region', 'status')
+    dragHeader(REGION, STATUS)
 
-    const expectedOrder = ['name', 'status', 'region', 'owner']
+    const expectedOrder = [NAME, STATUS, REGION, OWNER]
     expect(getHeaderOrder()).toEqual(expectedOrder)
     expect(onColumnOrderChange).toHaveBeenCalledTimes(1)
     expect(onColumnOrderChange).toHaveBeenCalledWith(expectedOrder)
@@ -77,10 +87,10 @@ describe('Table column reorder', () => {
       />
     )
 
-    dragHeader('status', 'owner')
-    dragHeader('region', 'name')
+    dragHeader(STATUS, OWNER)
+    dragHeader(REGION, NAME)
 
-    expect(getHeaderOrder()).toEqual(['name', 'region', 'status', 'owner'])
+    expect(getHeaderOrder()).toEqual([NAME, REGION, STATUS, OWNER])
   })
 
   it('marks only movable headers', () => {
@@ -92,10 +102,10 @@ describe('Table column reorder', () => {
       />
     )
 
-    const movableClass = getHeader('region').className
-    expect(getHeader('name').className).not.toBe(movableClass)
-    expect(getHeader('owner').className).not.toBe(movableClass)
-    expect(getHeader('status').className).toBe(movableClass)
+    const movableClass = getHeader(REGION).className
+    expect(getHeader(NAME).className).not.toBe(movableClass)
+    expect(getHeader(OWNER).className).not.toBe(movableClass)
+    expect(getHeader(STATUS).className).toBe(movableClass)
   })
 
   it('locks the first column when it is pinned', () => {
@@ -108,9 +118,9 @@ describe('Table column reorder', () => {
       />
     )
 
-    dragHeader('name', 'region')
+    dragHeader(NAME, REGION)
 
-    expect(getHeaderOrder()[0]).toBe('name')
+    expect(getHeaderOrder()[0]).toBe(NAME)
   })
 
   it('renders the initial order, keeping locked columns in place', () => {
@@ -119,11 +129,11 @@ describe('Table column reorder', () => {
         columnReorder={LOCK_FIRST_AND_LAST}
         columns={COLUMNS}
         data={DATA}
-        initialColumnOrder={['owner', 'status', 'name', 'region']}
+        initialColumnOrder={[OWNER, STATUS, NAME, REGION]}
       />
     )
 
-    expect(getHeaderOrder()).toEqual(['name', 'status', 'region', 'owner'])
+    expect(getHeaderOrder()).toEqual([NAME, STATUS, REGION, OWNER])
   })
 
   it('does not toggle sorting when the drag ends on the label', () => {
@@ -139,21 +149,23 @@ describe('Table column reorder', () => {
     onExternalSortingChange.mockClear()
 
     const label = screen.getByRole('button', { name: 'Region' })
-    fireEvent.mouseDown(label, { button: 0, clientX: columnCenterX('region') })
-    moveMouse({ clientX: columnCenterX('status') })
+    fireEvent.mouseDown(label, { button: 0, clientX: columnCenterX(REGION) })
+    moveMouse({ clientX: columnCenterX(STATUS) })
     fireEvent.mouseUp(window)
     fireEvent.click(label)
 
     expect(onExternalSortingChange).not.toHaveBeenCalled()
   })
 
-  it('restores definition order on reset to defaults', () => {
+  it('restores and reports definition order on reset to defaults', () => {
+    const onColumnOrderChange = vi.fn()
     render(
       <Table
         columnReorder={LOCK_FIRST_AND_LAST}
         columns={COLUMNS}
         data={DATA}
-        initialColumnOrder={['name', 'status', 'region', 'owner']}
+        initialColumnOrder={[NAME, STATUS, REGION, OWNER]}
+        onColumnOrderChange={onColumnOrderChange}
         onResetToDefaults={vi.fn()}
       />
     )
@@ -161,7 +173,9 @@ describe('Table column reorder', () => {
     fireEvent.click(screen.getByTestId('table-settings-button'))
     fireEvent.click(screen.getByTestId('table-settings-reset-defaults'))
 
-    expect(getHeaderOrder()).toEqual(['name', 'region', 'status', 'owner'])
+    const definitionOrder = [NAME, REGION, STATUS, OWNER]
+    expect(getHeaderOrder()).toEqual(definitionOrder)
+    expect(onColumnOrderChange).toHaveBeenCalledWith(definitionOrder)
   })
 
   it('still sorts on a plain click of a movable header', () => {
@@ -177,12 +191,12 @@ describe('Table column reorder', () => {
     onExternalSortingChange.mockClear()
 
     const label = screen.getByRole('button', { name: 'Region' })
-    fireEvent.mouseDown(label, { button: 0, clientX: columnCenterX('region') })
+    fireEvent.mouseDown(label, { button: 0, clientX: columnCenterX(REGION) })
     fireEvent.mouseUp(window)
     fireEvent.click(label)
 
     expect(onExternalSortingChange).toHaveBeenCalledWith([
-      { id: 'region', desc: false }
+      { id: REGION, desc: false }
     ])
   })
 })
@@ -199,14 +213,14 @@ describe('Table column drag feedback', () => {
       />
     )
 
-    fireEvent.mouseDown(getHeader('region'), {
+    fireEvent.mouseDown(getHeader(REGION), {
       button: 0,
-      clientX: columnCenterX('region')
+      clientX: columnCenterX(REGION)
     })
     expect(screen.queryByTestId(GHOST_TESTID)).not.toBeInTheDocument()
 
     moveMouse({
-      clientX: columnCenterX('region') + DRAG_NUDGE
+      clientX: columnCenterX(REGION) + DRAG_NUDGE
     })
     expect(screen.getByTestId(GHOST_TESTID)).toHaveTextContent('Region')
 
@@ -223,9 +237,9 @@ describe('Table column drag feedback', () => {
       />
     )
 
-    fireEvent.mouseDown(getHeader('region'), {
+    fireEvent.mouseDown(getHeader(REGION), {
       button: 0,
-      clientX: columnCenterX('region')
+      clientX: columnCenterX(REGION)
     })
     moveMouse(FAR_AWAY)
 
@@ -245,9 +259,9 @@ describe('Table column drag feedback', () => {
       />
     )
 
-    fireEvent.mouseDown(getHeader('region'), {
+    fireEvent.mouseDown(getHeader(REGION), {
       button: 0,
-      clientX: columnCenterX('region')
+      clientX: columnCenterX(REGION)
     })
     expect(screen.queryByTestId(OVERLAY_TESTID)).not.toBeInTheDocument()
 
@@ -267,19 +281,19 @@ describe('Table column drag feedback', () => {
       />
     )
 
-    fireEvent.mouseDown(getHeader('region'), {
+    fireEvent.mouseDown(getHeader(REGION), {
       button: 0,
-      clientX: columnCenterX('region')
+      clientX: columnCenterX(REGION)
     })
-    moveMouse({ clientX: columnCenterX('status') })
-    expect(getHeader('region')).toHaveClass(DRAGGING_HEADER_CLASS)
-    expect(getHeader('status')).not.toHaveClass(DRAGGING_HEADER_CLASS)
-    expect(getBodyCell('us')).toHaveClass(DRAGGING_CELL_CLASS)
-    expect(getBodyCell('ok')).not.toHaveClass(DRAGGING_CELL_CLASS)
+    moveMouse({ clientX: columnCenterX(STATUS) })
+    expect(getHeader(REGION)).toHaveClass(DRAGGING_HEADER_CLASS)
+    expect(getHeader(STATUS)).not.toHaveClass(DRAGGING_HEADER_CLASS)
+    expect(getBodyCell(ROW.region)).toHaveClass(DRAGGING_CELL_CLASS)
+    expect(getBodyCell(ROW.status)).not.toHaveClass(DRAGGING_CELL_CLASS)
 
     fireEvent.mouseUp(window)
-    expect(getHeader('region')).not.toHaveClass(DRAGGING_HEADER_CLASS)
-    expect(getBodyCell('us')).not.toHaveClass(DRAGGING_CELL_CLASS)
+    expect(getHeader(REGION)).not.toHaveClass(DRAGGING_HEADER_CLASS)
+    expect(getBodyCell(ROW.region)).not.toHaveClass(DRAGGING_CELL_CLASS)
   })
 
   it('keeps movable body cells positioned before, during and after a drag', () => {
@@ -290,18 +304,18 @@ describe('Table column drag feedback', () => {
         data={DATA}
       />
     )
-    expect(getBodyCell('fs-1')).not.toHaveClass(MOVABLE_CELL_CLASS)
-    expect(getBodyCell('us')).toHaveClass(MOVABLE_CELL_CLASS)
+    expect(getBodyCell(ROW.name)).not.toHaveClass(MOVABLE_CELL_CLASS)
+    expect(getBodyCell(ROW.region)).toHaveClass(MOVABLE_CELL_CLASS)
 
-    fireEvent.mouseDown(getHeader('region'), {
+    fireEvent.mouseDown(getHeader(REGION), {
       button: 0,
-      clientX: columnCenterX('region')
+      clientX: columnCenterX(REGION)
     })
-    moveMouse({ clientX: columnCenterX('status') })
-    expect(getBodyCell('us')).toHaveClass(MOVABLE_CELL_CLASS)
+    moveMouse({ clientX: columnCenterX(STATUS) })
+    expect(getBodyCell(ROW.region)).toHaveClass(MOVABLE_CELL_CLASS)
 
     fireEvent.mouseUp(window)
-    expect(getBodyCell('us')).toHaveClass(MOVABLE_CELL_CLASS)
+    expect(getBodyCell(ROW.region)).toHaveClass(MOVABLE_CELL_CLASS)
   })
 
   it('turns the column name red only over a locked column', () => {
@@ -313,15 +327,15 @@ describe('Table column drag feedback', () => {
       />
     )
 
-    fireEvent.mouseDown(getHeader('region'), {
+    fireEvent.mouseDown(getHeader(REGION), {
       button: 0,
-      clientX: columnCenterX('region')
+      clientX: columnCenterX(REGION)
     })
-    moveMouse({ clientX: columnCenterX('name') })
+    moveMouse({ clientX: columnCenterX(NAME) })
     expect(getGhost()).toHaveClass(BLOCKED_GHOST_CLASS)
-    expect(getHeaderOrder()[0]).toBe('name')
+    expect(getHeaderOrder()[0]).toBe(NAME)
 
-    moveMouse({ clientX: columnCenterX('status') })
+    moveMouse({ clientX: columnCenterX(STATUS) })
     expect(getGhost()).not.toHaveClass(BLOCKED_GHOST_CLASS)
   })
 
@@ -334,9 +348,9 @@ describe('Table column drag feedback', () => {
       />
     )
 
-    fireEvent.mouseDown(getHeader('region'), {
+    fireEvent.mouseDown(getHeader(REGION), {
       button: 0,
-      clientX: columnCenterX('region')
+      clientX: columnCenterX(REGION)
     })
     moveMouse({ clientX: LEFT_OF_TABLE })
     expect(getGhost()).toHaveClass(BLOCKED_GHOST_CLASS)
@@ -345,7 +359,7 @@ describe('Table column drag feedback', () => {
     expect(getGhost()).toHaveClass(BLOCKED_GHOST_CLASS)
 
     fireEvent.mouseUp(window)
-    expect(getHeaderOrder()).toEqual(['name', 'region', 'status', 'owner'])
+    expect(getHeaderOrder()).toEqual([NAME, REGION, STATUS, OWNER])
   })
 
   it('moves a column to the edge when the pointer leaves the table past a movable column', () => {
@@ -357,16 +371,20 @@ describe('Table column drag feedback', () => {
       />
     )
 
-    fireEvent.mouseDown(getHeader('region'), {
+    fireEvent.mouseDown(getHeader(REGION), {
       button: 0,
-      clientX: columnCenterX('region')
+      clientX: columnCenterX(REGION)
     })
     moveMouse(FAR_AWAY)
     expect(getGhost()).not.toHaveClass(BLOCKED_GHOST_CLASS)
 
     fireEvent.mouseUp(window)
-    expect(getHeaderOrder()).toEqual(['name', 'status', 'owner', 'region'])
+    expect(getHeaderOrder()).toEqual([NAME, STATUS, OWNER, REGION])
   })
+})
+
+describe('Table column swap animation', () => {
+  mockColumnLayout()
 
   it('does not slide a sticky column drawn away from its layout position', () => {
     render(
@@ -378,19 +396,16 @@ describe('Table column drag feedback', () => {
       />
     )
 
-    const besideStickyActionsX = columnCenterX('status') - DRAG_NUDGE
-    fireEvent.mouseDown(getHeader('region'), {
+    const besideStickyActionsX = columnCenterX(STATUS) - DRAG_NUDGE
+    fireEvent.mouseDown(getHeader(REGION), {
       button: 0,
-      clientX: columnCenterX('region')
+      clientX: columnCenterX(REGION)
     })
     moveMouse({ clientX: besideStickyActionsX })
     fireEvent.mouseUp(window)
 
-    const animatedColumns = animate.mock.contexts.map((cell) =>
-      (cell as HTMLElement).getAttribute(COLUMN_ID_ATTR)
-    )
-    expect(animatedColumns).toContain('region')
-    expect(animatedColumns).not.toContain(ROW_ACTIONS_COLUMN_ID)
+    expect(countAnimatedCells(REGION)).toBeGreaterThan(0)
+    expect(countAnimatedCells(ROW_ACTIONS_COLUMN_ID)).toBe(0)
   })
 
   it('slides the header and body cells of both swapped columns', () => {
@@ -402,15 +417,34 @@ describe('Table column drag feedback', () => {
       />
     )
 
-    dragHeader('region', 'status')
+    dragHeader(REGION, STATUS)
 
-    const animatedColumns = animate.mock.contexts.map((cell) =>
-      (cell as HTMLElement).getAttribute(COLUMN_ID_ATTR)
+    expect(countAnimatedCells(REGION)).toBe(2)
+    expect(countAnimatedCells(STATUS)).toBe(2)
+    expect(animate.mock.calls).toHaveLength(
+      countAnimatedCells(REGION) + countAnimatedCells(STATUS)
     )
-    const countOf = (columnId: string) =>
-      animatedColumns.filter((id) => id === columnId).length
-    expect(countOf('region')).toBe(2)
-    expect(countOf('status')).toBe(2)
-    expect(animatedColumns).toHaveLength(countOf('region') + countOf('status'))
+  })
+
+  it('does not slide the cells of body rows out of view', () => {
+    const rowBelowView = { ...ROW, region: 'eu' }
+    render(
+      <Table
+        columnReorder={LOCK_FIRST_AND_LAST}
+        columns={COLUMNS}
+        data={[ROW, rowBelowView]}
+      />
+    )
+    const rowBelowViewElement = getBodyCell(rowBelowView.region)?.parentElement
+    Object.defineProperty(rowBelowViewElement, 'getBoundingClientRect', {
+      value: () => ({
+        top: TABLE_BOUNDS.bottom + ROW_HEIGHT,
+        bottom: TABLE_BOUNDS.bottom + 2 * ROW_HEIGHT
+      })
+    })
+
+    dragHeader(REGION, STATUS)
+
+    expect(countAnimatedCells(REGION)).toBe(2)
   })
 })

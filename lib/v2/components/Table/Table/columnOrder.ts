@@ -17,7 +17,7 @@ interface ColumnOrderLocks {
   lockedEnd: number
 }
 
-/** Splits definition-ordered column ids into the locked leading, movable and locked trailing ranges. */
+/** Splits ordered column ids into the locked leading, movable and locked trailing ranges. */
 export function splitColumnIds(
   columnIds: string[],
   { lockedStart, lockedEnd }: ColumnOrderLocks

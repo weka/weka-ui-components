@@ -13,14 +13,17 @@ interface UseResetToDefaultsParams<TData> {
   defaultSortColumn?: string
   defaultSortDirection: SortDirection
   onResetToDefaults?: () => void
+  /** Returns the column order to the definitions' and reports it. */
+  resetColumnOrder: () => void
 }
 
 /**
  * Builds the settings menu's "Reset to defaults" handler, or `undefined` when
  * the consumer did not opt in. Widths and column order return to the column
- * definitions' (not `initialColumnSizing` / `initialColumnOrder`); visibility and sorting are set through the
- * table so `onColumnVisibilityChange` and `onExternalSortingChange` fire like
- * for any other change.
+ * definitions' (not `initialColumnSizing` / `initialColumnOrder`); column
+ * order, visibility and sorting are reported through `onColumnOrderChange`,
+ * `onColumnVisibilityChange` and `onExternalSortingChange` like for any other
+ * change.
  *
  * `onResetToDefaults` runs from an effect, once, after those notifications, so
  * a consumer that clears its stored state there is not overwritten by them.
@@ -33,7 +36,8 @@ export function useResetToDefaults<TData>({
   defaultColumnVisibility,
   defaultSortColumn,
   defaultSortDirection,
-  onResetToDefaults
+  onResetToDefaults,
+  resetColumnOrder
 }: UseResetToDefaultsParams<TData>) {
   const isResetPendingRef = useRef(false)
   const [resetRequestCount, setResetRequestCount] = useState(0)
@@ -52,7 +56,7 @@ export function useResetToDefaults<TData>({
 
   return () => {
     table.resetColumnSizing(true)
-    table.resetColumnOrder(true)
+    resetColumnOrder()
     table.setColumnVisibility(
       defaultColumnVisibility ?? deriveDefaultVisibility(columns)
     )

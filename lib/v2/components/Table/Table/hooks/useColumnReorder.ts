@@ -9,7 +9,14 @@ import type {
 } from '@tanstack/react-table'
 import type { MouseEvent as ReactMouseEvent, RefObject } from 'react'
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { functionalUpdate } from '@tanstack/react-table'
 
 import { DOM_EVENTS } from '#v2/utils/consts'
@@ -22,6 +29,7 @@ import {
   DRAG_BOUNDS_SELECTOR,
   findHeaderColumnIdAt,
   getHeaderLabel,
+  HEADER_SCROLL_SELECTOR,
   measureColumnPositions,
   moveColumnDragGhost,
   scrollNearEdge,
@@ -42,7 +50,18 @@ const PRIMARY_BUTTON_HELD = 1
 const EMPTY_ORDER: ColumnOrderState = []
 const NO_MOVABLE_IDS = new Set<string>()
 
-const NON_DRAG_TARGETS = `button, input, .${styles.resizer}`
+// The header's own sort label is a `[role=button]` and is meant to be dragged.
+const NON_DRAG_TARGETS = [
+  'a',
+  'button',
+  'input',
+  'label',
+  'select',
+  'textarea',
+  '[contenteditable]:not([contenteditable="false"])',
+  `[role="button"]:not(.${styles.sortableHeader})`,
+  `.${styles.resizer}`
+].join(', ')
 
 interface UseColumnReorderParams<TData> {
   columns: ColumnDef<TData>[]
@@ -69,7 +88,10 @@ type ResolvedColumnOrderParams<TData> = Pick<
   | 'pinFirstColumn'
 > & { savedOrder: ColumnOrderState }
 
-/** The rendered column order (saved order with locks applied) and which columns can be dragged. */
+/**
+ * The rendered column order (saved order with locks applied), which columns
+ * can be dragged, and the definition order.
+ */
 function useResolvedColumnOrder<TData>({
   columns,
   columnReorder,
@@ -80,26 +102,63 @@ function useResolvedColumnOrder<TData>({
 }: ResolvedColumnOrderParams<TData>) {
   const isEnabled = Boolean(columnReorder)
   const columnIds = useMemo(() => extractTanStackColumnIds(columns), [columns])
-  // The pinned column is the first visible one, so every column up to it is
-  // locked: hidden ones before it keep it first when they are shown again.
-  const pinnedIndex = pinFirstColumn
-    ? columnIds.findIndex((id) => columnVisibility[id] !== false)
-    : -1
-  const lockedStart = Math.max(columnReorder?.lockedStart ?? 0, pinnedIndex + 1)
+  const lockedStart = columnReorder?.lockedStart ?? 0
   const lockedEnd = columnReorder?.lockedEnd ?? 0
 
-  return useMemo(() => {
+  const resolved = useMemo(() => {
     if (!isEnabled) {
       return { columnOrder: EMPTY_ORDER, movableIds: NO_MOVABLE_IDS }
     }
-    const locks = { lockedStart, lockedEnd }
-    return {
-      columnOrder: normalizeColumnOrder(columnIds, savedOrder, locks),
-      movableIds: isGrouped
-        ? NO_MOVABLE_IDS
-        : new Set(splitColumnIds(columnIds, locks).movable)
+    const columnOrder = normalizeColumnOrder(columnIds, savedOrder, {
+      lockedStart,
+      lockedEnd
+    })
+    if (isGrouped) {
+      return { columnOrder, movableIds: NO_MOVABLE_IDS }
     }
-  }, [isEnabled, isGrouped, columnIds, savedOrder, lockedStart, lockedEnd])
+    // The pinned column is the first visible one in the current order, so
+    // every column up to it is locked: hidden ones before it keep it first
+    // when they are shown again. Locking by position in the current order
+    // (not the definitions) keeps hiding a column from reordering the rest.
+    const pinnedIndex = pinFirstColumn
+      ? columnOrder.findIndex((id) => columnVisibility[id] !== false)
+      : -1
+    const { movable } = splitColumnIds(columnOrder, {
+      lockedStart: Math.max(lockedStart, pinnedIndex + 1),
+      lockedEnd
+    })
+    return { columnOrder, movableIds: new Set(movable) }
+  }, [
+    isEnabled,
+    isGrouped,
+    columnIds,
+    savedOrder,
+    lockedStart,
+    lockedEnd,
+    pinFirstColumn,
+    columnVisibility
+  ])
+  return { ...resolved, columnIds }
+}
+
+/** Places the ghost at the pointer on the render that first shows it. */
+function useInitialGhostPlacement(
+  isGhostShown: boolean,
+  ghostRef: RefObject<HTMLDivElement | null>,
+  pointerRef: RefObject<{ x: number; y: number }>,
+  dragBoundsRef: RefObject<Element | null>
+) {
+  useLayoutEffect(() => {
+    if (isGhostShown) {
+      const { x, y } = pointerRef.current
+      moveColumnDragGhost(
+        ghostRef.current,
+        x,
+        y,
+        dragBoundsRef.current?.getBoundingClientRect()
+      )
+    }
+  }, [isGhostShown, ghostRef, pointerRef, dragBoundsRef])
 }
 
 /**
@@ -117,10 +176,11 @@ function usePendingColumnShift(
       return
     }
     pendingShiftRef.current = null
-    animateColumnShift(pendingShift.row, pendingShift.before, [
+    animateColumnShift(
       pendingShift.row,
+      pendingShift.before,
       scrollContainerRef.current
-    ])
+    )
   }, [pendingShiftRef, columnOrder, scrollContainerRef])
 }
 
@@ -131,8 +191,8 @@ function usePendingColumnShift(
  * to the front. While dragging, a chip with the column name follows the
  * pointer within the table and turns red over locked columns; columns slide
  * into place as the pointer crosses them, and holding the pointer near an
- * edge keeps scrolling. `onColumnOrderChange` fires once per drop, with the
- * full order of the `columns` ids.
+ * edge keeps scrolling. `onColumnOrderChange` fires once per drop, and on
+ * `resetColumnOrder`, with the full order of the `columns` ids.
  */
 export function useColumnReorder<TData>({
   columns,
@@ -165,7 +225,7 @@ export function useColumnReorder<TData>({
   useEffect(() => () => endDragRef.current?.(), [])
 
   const isEnabled = Boolean(columnReorder)
-  const { columnOrder, movableIds } = useResolvedColumnOrder({
+  const { columnIds, columnOrder, movableIds } = useResolvedColumnOrder({
     columns,
     columnReorder,
     columnVisibility,
@@ -174,24 +234,24 @@ export function useColumnReorder<TData>({
     savedOrder
   })
 
-  const isGhostShown = dragGhost !== null
-
-  useLayoutEffect(() => {
-    if (isGhostShown) {
-      const { x, y } = pointerRef.current
-      moveColumnDragGhost(
-        ghostRef.current,
-        x,
-        y,
-        dragBoundsRef.current?.getBoundingClientRect()
-      )
-    }
-  }, [isGhostShown])
+  useInitialGhostPlacement(
+    dragGhost !== null,
+    ghostRef,
+    pointerRef,
+    dragBoundsRef
+  )
 
   usePendingColumnShift(pendingShiftRef, columnOrder, scrollContainerRef)
 
-  const handleColumnOrderChange: OnChangeFn<ColumnOrderState> = (updater) =>
-    setSavedOrder(functionalUpdate(updater, columnOrder))
+  const handleColumnOrderChange: OnChangeFn<ColumnOrderState> = useCallback(
+    (updater) => setSavedOrder(functionalUpdate(updater, columnOrder)),
+    [columnOrder]
+  )
+
+  const resetColumnOrder = () => {
+    setSavedOrder(EMPTY_ORDER)
+    onColumnOrderChangeRef.current?.(columnIds)
+  }
 
   const isColumnMovable = (columnId: string) => movableIds.has(columnId)
 
@@ -264,7 +324,11 @@ export function useColumnReorder<TData>({
     // under a locked sticky column, so the dragged column follows the scroll
     // to the cell beside it instead of stalling while the ghost shows red.
     const edgeScroll = () => {
-      const direction = scrollNearEdge(scrollContainerRef.current, pointerX)
+      const direction = scrollNearEdge(
+        scrollContainerRef.current,
+        pointerX,
+        header.closest(HEADER_SCROLL_SELECTOR)
+      )
       if (!direction) {
         edgeScrollFrame = 0
         return
@@ -356,6 +420,7 @@ export function useColumnReorder<TData>({
     ghostRef,
     handleColumnOrderChange,
     isColumnMovable,
+    resetColumnOrder,
     startColumnDrag: isEnabled ? startColumnDrag : undefined
   }
 }

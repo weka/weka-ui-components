@@ -13,18 +13,31 @@ interface Item {
   owner: string
 }
 
+export const COLUMN_IDS = {
+  NAME: 'name',
+  REGION: 'region',
+  STATUS: 'status',
+  OWNER: 'owner'
+} as const
+
 export const COLUMN_WIDTH = 100
+export const ROW_HEIGHT = 40
 
 export const COLUMNS: ColumnDef<Item>[] = [
-  { accessorKey: 'name', header: 'Name' },
-  { accessorKey: 'region', header: 'Region' },
-  { accessorKey: 'status', header: 'Status' },
-  { accessorKey: 'owner', header: 'Owner' }
+  { accessorKey: COLUMN_IDS.NAME, header: 'Name' },
+  { accessorKey: COLUMN_IDS.REGION, header: 'Region' },
+  { accessorKey: COLUMN_IDS.STATUS, header: 'Status' },
+  { accessorKey: COLUMN_IDS.OWNER, header: 'Owner' }
 ]
 
-export const DATA: Item[] = [
-  { name: 'fs-1', region: 'us', status: 'ok', owner: 'root' }
-]
+export const ROW: Item = {
+  name: 'fs-1',
+  region: 'us',
+  status: 'ok',
+  owner: 'root'
+}
+
+export const DATA: Item[] = [ROW]
 
 export const LOCK_FIRST_AND_LAST = { lockedStart: 1, lockedEnd: 1 }
 
@@ -62,6 +75,7 @@ export const BLOCKED_GHOST_CLASS = 'columnDragGhostBlocked'
 export const DRAGGING_HEADER_CLASS = 'draggingHeader'
 export const DRAGGING_CELL_CLASS = 'draggingCell'
 export const MOVABLE_CELL_CLASS = 'movableCell'
+export const MOVABLE_HEADER_CLASS = 'movableHeader'
 export const LEFT_OF_TABLE = -50
 const STICKY_ACTIONS_DRAWN_LEFT = 250
 export const ROW_ACTIONS = [{ key: 'edit', text: 'Edit' }]
@@ -94,7 +108,12 @@ export function mockColumnLayout() {
           ? Array.from(this.parentElement.children).indexOf(this)
           : 0
         const left = index * COLUMN_WIDTH
-        return { left, right: left + COLUMN_WIDTH } as DOMRect
+        return {
+          left,
+          right: left + COLUMN_WIDTH,
+          top: 0,
+          bottom: ROW_HEIGHT
+        } as DOMRect
       }
     )
   })

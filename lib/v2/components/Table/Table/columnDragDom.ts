@@ -11,10 +11,14 @@ const SWAP_ANIMATION_EASING = 'ease-out'
 const GHOST_OFFSET = 12
 const COLUMN_SELECTOR = `[${COLUMN_ID_ATTR}]`
 const HEADER_LABEL_SELECTOR = `.${styles.headerText}, .${styles.sortableHeader}`
+const BODY_ROW_SELECTOR = ':scope > table > tbody > tr'
 const STICKY_CELL_SELECTOR = `.${styles.stickyFirst}, .${styles.stickyActions}`
 
 /** The header + body area the drag ghost is kept inside. */
 export const DRAG_BOUNDS_SELECTOR = `.${styles.tableScrollContainer}`
+
+/** The header's own horizontal scroller, kept in step with the body's. */
+export const HEADER_SCROLL_SELECTOR = `.${styles.tableHeaderWrapper}`
 
 export type ColumnLefts = Map<string, number>
 
@@ -120,17 +124,38 @@ export function measureColumnPositions(row: Element): ColumnPositions {
   }
 }
 
+function getRowCells(row: Element) {
+  return Array.from(row.children).filter(
+    (cell): cell is HTMLElement =>
+      cell instanceof HTMLElement && cell.hasAttribute(COLUMN_ID_ATTR)
+  )
+}
+
+/** The body's own rows (not a nested table's) that are at least partly in view. */
+function getVisibleBodyRows(body: Element | null) {
+  if (!body) {
+    return []
+  }
+  const { top, bottom } = body.getBoundingClientRect()
+  return Array.from(body.querySelectorAll(BODY_ROW_SELECTOR)).filter((row) => {
+    const rect = row.getBoundingClientRect()
+    return rect.bottom >= top && rect.top <= bottom
+  })
+}
+
 /**
- * Slides every header and body cell whose column moved in the layout from its
- * previously drawn position to its new one (FLIP), so a swap reads as two
- * columns trading places rather than a jump. Columns that kept their layout
- * position are left alone: a sticky cell is drawn away from its layout
- * position by the scroll offset, which would otherwise read as a move.
+ * Slides the header and visible body cells of every column that moved in the
+ * layout from its previously drawn position to its new one (FLIP), so a swap
+ * reads as two columns trading places rather than a jump. Rows out of view are
+ * skipped, so a long endless table does not start an animation per loaded
+ * row. Columns that kept their layout position are left alone: a sticky cell
+ * is drawn away from its layout position by the scroll offset, which would
+ * otherwise read as a move.
  */
 export function animateColumnShift(
   row: Element,
   before: ColumnPositions,
-  containers: (Element | null)[]
+  body: Element | null
 ) {
   const shifts = new Map<string, number>()
   getLayoutLefts(row).forEach((left, columnId) => {
@@ -143,19 +168,18 @@ export function animateColumnShift(
     return
   }
 
-  containers.forEach((container) => {
-    container
-      ?.querySelectorAll<HTMLElement>(COLUMN_SELECTOR)
-      .forEach((cell) => {
-        const shift = shifts.get(getColumnIdOf(cell))
-        if (shift === undefined || typeof cell.animate !== 'function') {
-          return
-        }
-        cell.animate(
-          [{ transform: `translateX(${shift}px)` }, { transform: 'none' }],
-          { duration: SWAP_ANIMATION_MS, easing: SWAP_ANIMATION_EASING }
-        )
-      })
+  const rows = [row, ...getVisibleBodyRows(body)]
+  rows.forEach((cellRow) => {
+    getRowCells(cellRow).forEach((cell) => {
+      const shift = shifts.get(getColumnIdOf(cell))
+      if (shift === undefined || typeof cell.animate !== 'function') {
+        return
+      }
+      cell.animate(
+        [{ transform: `translateX(${shift}px)` }, { transform: 'none' }],
+        { duration: SWAP_ANIMATION_MS, easing: SWAP_ANIMATION_EASING }
+      )
+    })
   })
 }
 
@@ -196,8 +220,15 @@ export function getHeaderLabel(header: Element, fallback: string) {
  * Scrolls `container` one step toward the edge `clientX` is close to, and
  * returns the direction it actually scrolled: -1, 1, or 0 when the pointer is
  * away from the edges or the container is already scrolled to that end.
+ * `follower` (the separately scrolled header) is moved along at once: its own
+ * sync waits for the async `scroll` event, and hit-testing its cells before
+ * then would use the previous scroll position.
  */
-export function scrollNearEdge(container: HTMLElement | null, clientX: number) {
+export function scrollNearEdge(
+  container: HTMLElement | null,
+  clientX: number,
+  follower: Element | null
+) {
   if (!container) {
     return 0
   }
@@ -208,6 +239,9 @@ export function scrollNearEdge(container: HTMLElement | null, clientX: number) {
   }
   if (clientX > right - EDGE_SCROLL_ZONE) {
     container.scrollLeft += EDGE_SCROLL_STEP
+  }
+  if (follower) {
+    follower.scrollLeft = container.scrollLeft
   }
   return Math.sign(container.scrollLeft - before)
 }
