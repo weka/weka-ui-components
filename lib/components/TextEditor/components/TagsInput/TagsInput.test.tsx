@@ -8,6 +8,10 @@ import { TextEditorProvider } from '../../context'
 import TagsInput from './TagsInput'
 
 const TOOLTIP_TIMEOUT = { timeout: 2000 }
+const TAG_INCLUDE_ERROR = '+error'
+const TAG_EXCLUDE_DEBUG = '-debug'
+const TAG_INCLUDE_WARNING = '+warning'
+const TAG_INCLUDE_WARN = '+warn'
 
 function renderTagsInput() {
   render(
@@ -34,8 +38,8 @@ describe('TagsInput', () => {
   it('explains that a "+" tag shows matching lines', async () => {
     const input = renderTagsInput()
 
-    addTag(input, '+error')
-    fireEvent.mouseOver(screen.getByText('+error'))
+    addTag(input, TAG_INCLUDE_ERROR)
+    fireEvent.mouseOver(screen.getByText(TAG_INCLUDE_ERROR))
 
     expect(
       await screen.findByText(
@@ -49,8 +53,8 @@ describe('TagsInput', () => {
   it('explains that a "-" tag hides matching lines', async () => {
     const input = renderTagsInput()
 
-    addTag(input, '-debug')
-    fireEvent.mouseOver(screen.getByText('-debug'))
+    addTag(input, TAG_EXCLUDE_DEBUG)
+    fireEvent.mouseOver(screen.getByText(TAG_EXCLUDE_DEBUG))
 
     expect(
       await screen.findByText(
@@ -72,17 +76,16 @@ describe('TagsInput', () => {
 
   it('edits a tag in place', () => {
     const input = renderTagsInput()
-    addTag(input, '+error')
-    addTag(input, '-debug')
+    addTag(input, TAG_INCLUDE_ERROR)
+    addTag(input, TAG_EXCLUDE_DEBUG)
 
-    fireEvent.click(screen.getByText('+error'))
-    addTag(input, '+warning')
+    fireEvent.click(screen.getByText(TAG_INCLUDE_ERROR))
+    addTag(input, TAG_INCLUDE_WARNING)
 
-    const tagLabels = Array.from(
-      document.querySelectorAll('.react-tagsbox__multi-value__label'),
-      (label) => label.textContent
-    )
-    expect(tagLabels).toEqual(['+warning', '-debug'])
+    const tagLabels = screen
+      .getAllByRole('button', { name: /^Edit / })
+      .map((tag) => tag.textContent)
+    expect(tagLabels).toEqual([TAG_INCLUDE_WARNING, TAG_EXCLUDE_DEBUG])
   })
 
   it('ignores invalid and repeated tags from the URL', () => {
@@ -94,7 +97,7 @@ describe('TagsInput', () => {
 
     renderTagsInput()
 
-    expect(screen.getAllByText('+warn')).toHaveLength(1)
+    expect(screen.getAllByText(TAG_INCLUDE_WARN)).toHaveLength(1)
     expect(screen.queryByText('error')).toBeNull()
   })
 })

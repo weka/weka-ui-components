@@ -12,8 +12,6 @@ import Utils from '#utils'
 import Tooltip from '../../Tooltip'
 import { useTagsBoxTagContext } from './tagsBoxTagContext'
 
-const RESIZE_EVENT = 'resize'
-
 function stopPropagation(event: SyntheticEvent) {
   event.stopPropagation()
 }
@@ -37,15 +35,17 @@ function TagsBoxTagLabel(
   const [isTruncated, setIsTruncated] = useState(false)
 
   useEffect(() => {
-    const measure = () => {
-      const label = labelRef.current?.firstElementChild
+    const label = labelRef.current?.firstElementChild
+    const measure = () =>
       setIsTruncated(
         label instanceof HTMLElement && Utils.isEllipsisActive(label)
       )
-    }
     measure()
-    window.addEventListener(RESIZE_EVENT, measure)
-    return () => window.removeEventListener(RESIZE_EVENT, measure)
+    const resizeObserver = new ResizeObserver(measure)
+    if (label) {
+      resizeObserver.observe(label)
+    }
+    return () => resizeObserver.disconnect()
   }, [tag])
 
   const truncatedTagTooltip = isTruncated ? tag : EMPTY_STRING

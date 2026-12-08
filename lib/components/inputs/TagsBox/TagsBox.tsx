@@ -50,6 +50,10 @@ export interface TagsBoxProps {
   wrapperClass?: string
   warning?: string
   isRequired?: boolean
+  /**
+   * Returns the tags it accepts, unchanged. Typed text is rejected when any of
+   * its tags is missing from the result, which is given the whole new list
+   */
   tagsValidation?: (val: string[]) => string[]
   placeholder?: string | number
   label: string | ReactElement
@@ -120,6 +124,12 @@ function TagsBox({
   }, [editValue])
 
   useEffect(() => {
+    if (disabled) {
+      stopEditing()
+    }
+  }, [disabled])
+
+  useEffect(() => {
     if (editedTag !== null) {
       selectRef.current?.focus()
       selectRef.current?.openMenu('first')
@@ -143,22 +153,27 @@ function TagsBox({
     const inputTags = splitTags(editValue)
     if (Utils.isEmpty(inputTags)) {
       stopEditing()
-      return
-    }
-    if (tagsValidation(inputTags).length !== inputTags.length) {
-      setEditErrorValue(true)
-      return
+      return true
     }
     const editedIndex = editedTag === null ? -1 : tags.indexOf(editedTag)
     const newTags =
       editedIndex === -1
         ? insertTags(tags, editValue, tags.length)
         : insertTags(tags, editValue, editedIndex, 1)
-    onChange(tagsValidation(newTags))
+    const validTags = tagsValidation(newTags)
+    if (!inputTags.every((tag) => validTags.includes(tag))) {
+      setEditErrorValue(true)
+      return false
+    }
+    onChange(validTags)
     stopEditing()
+    return true
   }
 
   function onKeyDown(event: KeyboardEvent) {
+    if (event.nativeEvent.isComposing) {
+      return
+    }
     if (event.key === EVENT_KEYS.ESCAPE && editedTag !== null) {
       event.preventDefault()
       event.stopPropagation()
@@ -187,7 +202,7 @@ function TagsBox({
       event.preventDefault()
       return
     }
-    if (editedTag !== null) {
+    if (editedTag !== null && editValue === EMPTY_STRING) {
       event.preventDefault()
       onChange(tags.filter((tag) => tag !== editedTag))
       stopEditing()
@@ -238,18 +253,31 @@ function TagsBox({
     onChange(newValue.map((val) => val.label))
   }
 
-  const onTagEdit = useCallback((tag: string) => {
+  function onTagEdit(tag: string) {
+    const hasUncommittedText = editValue !== (editedTag ?? EMPTY_STRING)
+    if (hasUncommittedText && !commitEditValue()) {
+      return
+    }
     setEditedTag(tag)
     setEditValue(tag)
-  }, [])
+  }
+
+  const latestOnTagEdit = useRef(onTagEdit)
+  useEffect(() => {
+    latestOnTagEdit.current = onTagEdit
+  })
+  const stableOnTagEdit = useCallback(
+    (tag: string) => latestOnTagEdit.current(tag),
+    []
+  )
 
   const tagContext = useMemo<TagsBoxTagContextValue>(
     () => ({
       getTagTooltip,
-      onTagEdit,
+      onTagEdit: stableOnTagEdit,
       isEditable: isEditable && !disabled
     }),
-    [getTagTooltip, isEditable, disabled, onTagEdit]
+    [getTagTooltip, isEditable, disabled, stableOnTagEdit]
   )
 
   return (
