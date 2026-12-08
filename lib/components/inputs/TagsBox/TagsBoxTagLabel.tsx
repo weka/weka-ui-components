@@ -1,5 +1,10 @@
 import type { TagOption } from './tagsBoxTagContext'
-import type { KeyboardEvent, SyntheticEvent } from 'react'
+import type {
+  KeyboardEvent,
+  ReactElement,
+  RefObject,
+  SyntheticEvent
+} from 'react'
 import type { MultiValueGenericProps } from 'react-select'
 
 import { useEffect, useRef, useState } from 'react'
@@ -21,17 +26,30 @@ function keepInputFocus(event: SyntheticEvent) {
   event.stopPropagation()
 }
 
-/**
- * Shows the tag's tooltip and starts editing the tag on click. Without a
- * custom tooltip, the tag text is shown only when it is cut off
- */
-function TagsBoxTagLabel(
-  props: Readonly<MultiValueGenericProps<TagOption, true>>
+const EDITABLE_TAG_SELECTOR = '.tags-box-tag-label.is-editable'
+
+// Read lazily: EVENT_KEYS is not yet defined when this module loads, because
+// of an import cycle through #consts
+function getArrowStep(key: string) {
+  if (key === EVENT_KEYS.ARROW_LEFT) {
+    return -1
+  }
+  return key === EVENT_KEYS.ARROW_RIGHT ? 1 : 0
+}
+
+function focusSiblingTag(current: HTMLElement, step: number) {
+  const tags = Array.from(
+    current.closest('.react-tagsbox__control')?.querySelectorAll<HTMLElement>(
+      EDITABLE_TAG_SELECTOR
+    ) ?? []
+  )
+  tags[tags.indexOf(current) + step]?.focus()
+}
+
+function useIsTruncated(
+  labelRef: RefObject<HTMLDivElement | null>,
+  tag: string
 ) {
-  const { data } = props
-  const { getTagTooltip, isEditable, onTagEdit } = useTagsBoxTagContext()
-  const tag = data.label
-  const labelRef = useRef<HTMLDivElement | null>(null)
   const [isTruncated, setIsTruncated] = useState(false)
 
   useEffect(() => {
@@ -46,18 +64,54 @@ function TagsBoxTagLabel(
       resizeObserver.observe(label)
     }
     return () => resizeObserver.disconnect()
-  }, [tag, isTruncated])
+  }, [labelRef, tag, isTruncated])
+
+  return isTruncated
+}
+
+// Tooltip renders strings as Markdown, but tags are typed or come from the
+// URL, so a tag like `[x](https://…)` would become a live link
+function toPlainTextTooltip(data: ReactElement | string) {
+  return typeof data === 'string' && data ? <span>{data}</span> : data
+}
+
+function handleTagKeyDown(
+  event: KeyboardEvent<HTMLDivElement>,
+  startEditing: () => void
+) {
+  // Keys pressed on a tag must not reach react-select, which would treat
+  // Backspace as removing the last tag
+  event.stopPropagation()
+  const step = getArrowStep(event.key)
+  if (step) {
+    event.preventDefault()
+    focusSiblingTag(event.currentTarget, step)
+    return
+  }
+  if (event.key === EVENT_KEYS.ENTER || event.key === EVENT_KEYS.SPACE) {
+    event.preventDefault()
+    startEditing()
+  }
+}
+
+/**
+ * Shows the tag's tooltip and starts editing the tag on click. Without a
+ * custom tooltip, the tag text is shown only when it is cut off
+ */
+function TagsBoxTagLabel(
+  props: Readonly<MultiValueGenericProps<TagOption, true>>
+) {
+  const { data } = props
+  const { getTagTooltip, isEditable, onTagEdit, tabStopTag, onTagFocus } =
+    useTagsBoxTagContext()
+  const tag = data.label
+  const labelRef = useRef<HTMLDivElement | null>(null)
+  const isTruncated = useIsTruncated(labelRef, tag)
 
   const truncatedTagTooltip = isTruncated ? tag : EMPTY_STRING
-  const tooltipData = getTagTooltip ? getTagTooltip(tag) : truncatedTagTooltip
-  // Tooltip renders strings as Markdown, but tags are typed or come from the
-  // URL, so a tag like `[x](https://…)` would become a live link
-  const tooltip =
-    typeof tooltipData === 'string' && tooltipData ? (
-      <span>{tooltipData}</span>
-    ) : (
-      tooltipData
-    )
+  const tooltip = toPlainTextTooltip(
+    getTagTooltip ? getTagTooltip(tag) : truncatedTagTooltip
+  )
 
   return (
     <Tooltip data={tooltip}>
@@ -67,20 +121,11 @@ function TagsBoxTagLabel(
         onClick={isEditable ? () => onTagEdit(tag) : undefined}
         {...(isEditable && {
           role: 'button',
-          tabIndex: 0,
+          tabIndex: tag === tabStopTag ? 0 : -1,
           'aria-label': `Edit ${tag}`,
-          onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
-            // Keys pressed on a tag must not reach react-select, which would
-            // treat Backspace as removing the last tag
-            event.stopPropagation()
-            if (
-              event.key === EVENT_KEYS.ENTER ||
-              event.key === EVENT_KEYS.SPACE
-            ) {
-              event.preventDefault()
-              onTagEdit(tag)
-            }
-          }
+          onFocus: () => onTagFocus(tag),
+          onKeyDown: (event: KeyboardEvent<HTMLDivElement>) =>
+            handleTagKeyDown(event, () => onTagEdit(tag))
         })}
         // react-select prevents the default of mousedown and touchend on its
         // control, which would cancel the click or tap that starts editing.

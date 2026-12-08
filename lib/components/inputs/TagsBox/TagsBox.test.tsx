@@ -509,16 +509,85 @@ describe('TagsBox editing', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('cancels editing when the field loses focus', () => {
+})
+
+describe('TagsBox editing focus and keyboard navigation', () => {
+  afterEach(cleanup)
+
+  it('commits a valid edit when the field loses focus', () => {
     const { onChange, input } = renderTagsBox({ isEditable: true })
 
     fireEvent.click(screen.getByText(TAG_BETA))
     fireEvent.change(input, { target: { value: TAG_BETA_EDITED } })
     fireEvent.blur(input)
 
+    expect(onChange).toHaveBeenCalledWith([
+      TAG_ALPHA,
+      TAG_BETA_EDITED,
+      TAG_GAMMA
+    ])
+    expect(input).toHaveProperty('value', EMPTY_STRING)
+  })
+
+  it('drops an invalid edit when the field loses focus', () => {
+    const { onChange, input } = renderTagsBox({
+      isEditable: true,
+      tagsValidation: isLongerThanTwo
+    })
+
+    fireEvent.click(screen.getByText(TAG_BETA))
+    fireEvent.change(input, { target: { value: TAG_SHORT } })
+    fireEvent.blur(input)
+
     expect(onChange).not.toHaveBeenCalled()
     expect(input).toHaveProperty('value', EMPTY_STRING)
     expect(screen.getByText(TAG_BETA)).toBeTruthy()
+    expect(screen.queryByText(/Invalid value/)).toBeNull()
+  })
+
+  it('does not report a change when an unchanged edit loses focus', () => {
+    const { onChange, input } = renderTagsBox({ isEditable: true })
+
+    fireEvent.click(screen.getByText(TAG_BETA))
+    fireEvent.blur(input)
+
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByText(TAG_BETA)).toBeTruthy()
+  })
+
+  it('makes only one tag a Tab stop', () => {
+    renderTagsBox({ isEditable: true })
+
+    const tabIndexes = screen
+      .getAllByRole('button', { name: /^Edit / })
+      .map((tag) => tag.tabIndex)
+
+    expect(tabIndexes).toEqual([0, -1, -1])
+  })
+
+  it('moves between tags with the arrow keys', () => {
+    renderTagsBox({ isEditable: true })
+    const alpha = screen.getByRole('button', { name: `Edit ${TAG_ALPHA}` })
+    const beta = screen.getByRole('button', { name: `Edit ${TAG_BETA}` })
+
+    alpha.focus()
+    fireEvent.keyDown(alpha, { key: EVENT_KEYS.ARROW_RIGHT })
+    expect(document.activeElement).toBe(beta)
+    expect(beta.tabIndex).toBe(0)
+    expect(alpha.tabIndex).toBe(-1)
+
+    fireEvent.keyDown(beta, { key: EVENT_KEYS.ARROW_LEFT })
+    expect(document.activeElement).toBe(alpha)
+  })
+
+  it('stays on the first and last tags at the ends', () => {
+    renderTagsBox({ isEditable: true })
+    const alpha = screen.getByRole('button', { name: `Edit ${TAG_ALPHA}` })
+
+    alpha.focus()
+    fireEvent.keyDown(alpha, { key: EVENT_KEYS.ARROW_LEFT })
+
+    expect(document.activeElement).toBe(alpha)
   })
 })
 

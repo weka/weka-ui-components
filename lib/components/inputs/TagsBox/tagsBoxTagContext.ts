@@ -11,6 +11,9 @@ export interface TagsBoxTagContextValue {
   getTagTooltip?: (tag: string) => ReactElement | string
   isEditable: boolean
   onTagEdit: (tag: string) => void
+  /** The one editable tag that is a Tab stop; arrow keys move between tags */
+  tabStopTag?: string
+  onTagFocus: (tag: string) => void
 }
 
 export const TagsBoxTagContext = createContext<TagsBoxTagContextValue | null>(

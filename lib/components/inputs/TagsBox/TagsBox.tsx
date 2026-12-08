@@ -75,7 +75,8 @@ export interface TagsBoxProps {
   getTagTooltip?: (tag: string) => ReactElement | string
   /**
    * Clicking a tag moves its text into the input for editing; committing puts
-   * the edited tag back in its place, Escape or leaving the field cancels
+   * the edited tag back in its place. Leaving the field commits a valid edit
+   * and drops an invalid one; Escape cancels
    */
   isEditable?: boolean
 }
@@ -105,6 +106,7 @@ function TagsBox({
   const [editValue, setEditValue] = useState(EMPTY_STRING)
   const [editValueError, setEditErrorValue] = useState(false)
   const [editedTag, setEditedTag] = useState<string | null>(null)
+  const [focusedTag, setFocusedTag] = useState<string | null>(null)
   const tagsBoxRef = useRef<HTMLInputElement | null>(null)
   const selectRef = useRef<SelectInstance<TagOption, true>>(null)
   const highlighted = useHighlightInput({
@@ -114,9 +116,8 @@ function TagsBox({
   })
 
   const editedIndex = editedTag === null ? -1 : tags.indexOf(editedTag)
-  const displayValue = tags
-    .filter((_, index) => index !== editedIndex)
-    .map((tag) => Utils.formatOption(tag))
+  const visibleTags = tags.filter((_, index) => index !== editedIndex)
+  const displayValue = visibleTags.map((tag) => Utils.formatOption(tag))
 
   useEffect(() => {
     if (editValueError) {
@@ -230,6 +231,10 @@ function TagsBox({
     }
     if (editedTag !== null) {
       if (action === INPUT_ACTIONS.INPUT_BLUR) {
+        const isCommitted = editValue === editedTag || commitEditValue()
+        if (!isCommitted) {
+          setEditErrorValue(false)
+        }
         stopEditing()
         return
       }
@@ -279,13 +284,20 @@ function TagsBox({
     []
   )
 
+  const tabStopTag =
+    focusedTag !== null && visibleTags.includes(focusedTag)
+      ? focusedTag
+      : visibleTags[0]
+
   const tagContext = useMemo<TagsBoxTagContextValue>(
     () => ({
       getTagTooltip,
+      tabStopTag,
       onTagEdit: stableOnTagEdit,
-      isEditable: isEditable && !disabled
+      isEditable: isEditable && !disabled,
+      onTagFocus: setFocusedTag
     }),
-    [getTagTooltip, isEditable, disabled, stableOnTagEdit]
+    [getTagTooltip, isEditable, disabled, stableOnTagEdit, tabStopTag]
   )
 
   return (
