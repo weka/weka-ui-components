@@ -406,6 +406,29 @@ describe('TagsBox editing', () => {
     ])
   })
 
+  it('moves the focus on when an edit is committed with Tab', () => {
+    const { input } = renderTagsBox({ isEditable: true })
+
+    fireEvent.click(screen.getByText(TAG_BETA))
+    fireEvent.change(input, { target: { value: TAG_BETA_EDITED } })
+    const isTabKept = fireEvent.keyDown(input, { key: EVENT_KEYS.TAB })
+
+    expect(isTabKept).toBe(true)
+  })
+
+  it('keeps the focus when an invalid edit is committed with Tab', () => {
+    const { input } = renderTagsBox({
+      isEditable: true,
+      tagsValidation: isLongerThanTwo
+    })
+
+    fireEvent.click(screen.getByText(TAG_BETA))
+    fireEvent.change(input, { target: { value: TAG_SHORT } })
+    const isTabKept = fireEvent.keyDown(input, { key: EVENT_KEYS.TAB })
+
+    expect(isTabKept).toBe(false)
+  })
+
   it('keeps an invalid edit committed with Tab and explains why', () => {
     const { onChange, input } = renderTagsBox({
       isEditable: true,
@@ -508,6 +531,20 @@ describe('TagsBox editing in a disabled field and with repeated tags', () => {
     typeAndPress(input, TAG_BETA_EDITED)
 
     expect(onChange).toHaveBeenCalledWith([TAG_ALPHA, TAG_BETA_EDITED])
+  })
+
+  it('stops editing when the edited tag is removed from the value', () => {
+    const { onChange, input, rerenderWith } = renderTagsBox({
+      isEditable: true
+    })
+
+    fireEvent.click(screen.getByText(TAG_BETA))
+    rerenderWith({ value: [TAG_ALPHA, TAG_GAMMA] })
+    const textAfterRemoval = (input as HTMLInputElement).value
+    typeAndPress(input, TAG_DELTA)
+
+    expect(textAfterRemoval).toBe(EMPTY_STRING)
+    expect(onChange).toHaveBeenCalledWith([TAG_ALPHA, TAG_GAMMA, TAG_DELTA])
   })
 
   it('keeps the edited tag when another tag is removed', () => {

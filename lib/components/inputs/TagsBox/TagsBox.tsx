@@ -131,6 +131,12 @@ function TagsBox({
   }, [disabled])
 
   useEffect(() => {
+    if (editedTag !== null && editedIndex === -1) {
+      stopEditing()
+    }
+  }, [editedTag, editedIndex])
+
+  useEffect(() => {
     if (editedTag !== null) {
       selectRef.current?.focus()
       selectRef.current?.openMenu('first')
@@ -187,15 +193,16 @@ function TagsBox({
       return
     }
     const hasTags = !Utils.isEmpty(splitTags(editValue))
-    // Without this, react-select would take Tab over and clear the input, so
-    // an invalid tag would vanish instead of staying with its error. With
-    // nothing typed, or with Shift, Tab moves the focus as usual
     if (isTab && !hasTags) {
       return
     }
     if (hasTags) {
-      event.preventDefault()
-      commitEditValue()
+      const isCommitted = commitEditValue()
+      // Tab moves the focus on once the tags are committed; a rejected tag
+      // stays in the input with its error
+      if (!isTab || !isCommitted) {
+        event.preventDefault()
+      }
       return
     }
     if (event.key === TAG_SEPARATOR) {
@@ -298,6 +305,7 @@ function TagsBox({
       <TagsBoxTagContext.Provider value={tagContext}>
         <CreatableSelect<TagOption, true>
           ref={selectRef}
+          {...rest}
           // While a tag is edited, Backspace in its emptied text would
           // remove the last tag
           backspaceRemovesValue={editedTag === null}
@@ -316,6 +324,7 @@ function TagsBox({
           onInputChange={onInputChange}
           onKeyDown={onKeyDown}
           placeholder={placeholder}
+          tabSelectsValue={false}
           value={displayValue}
           formatCreateLabel={(userInput) => (
             <div
@@ -330,7 +339,6 @@ function TagsBox({
               ) : null}
             </div>
           )}
-          {...rest}
         />
       </TagsBoxTagContext.Provider>
       <span className='tags-box-error capitalize-first-letter'>

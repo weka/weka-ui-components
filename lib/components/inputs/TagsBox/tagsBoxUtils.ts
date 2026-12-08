@@ -1,19 +1,14 @@
 export const TAG_SEPARATOR = ','
 
 /**
- * Splits comma-separated input into tags, dropping blank ones. Only spaces
- * around commas are removed: other spaces can be part of a tag, such as a
- * regular expression
+ * Splits comma-separated input into tags, dropping blank ones. Spaces around
+ * commas are removed, but a single tag keeps its spaces: they can be part of
+ * it, such as a regular expression
  */
 export function splitTags(input: string): string[] {
   const parts = input.split(TAG_SEPARATOR)
-  const lastIndex = parts.length - 1
-  return parts
-    .map((part, index) => {
-      const startTrimmed = index > 0 ? part.trimStart() : part
-      return index < lastIndex ? startTrimmed.trimEnd() : startTrimmed
-    })
-    .filter((tag) => tag.trim())
+  const tags = parts.length > 1 ? parts.map((part) => part.trim()) : parts
+  return tags.filter((tag) => tag.trim())
 }
 
 /**

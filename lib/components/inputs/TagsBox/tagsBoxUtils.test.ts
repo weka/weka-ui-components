@@ -40,6 +40,10 @@ describe('splitTags', () => {
     expect(performance.now() - startedAt).toBeLessThan(SPLIT_TIME_LIMIT_MS)
   })
 
+  it('removes the spaces around pasted tags at both ends', () => {
+    expect(splitTags(' +error, -debug ')).toEqual(['+error', '-debug'])
+  })
+
   it('keeps the spaces of a single tag', () => {
     expect(splitTags(' error ')).toEqual([' error '])
   })
