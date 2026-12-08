@@ -227,6 +227,18 @@ describe('TagsBox', () => {
     expect(onChange).toHaveBeenCalledWith([TAG_ALPHA])
   })
 
+  it('renders no menu once typed text is committed', () => {
+    const { input } = renderTagsBox()
+
+    fireEvent.change(input, { target: { value: TAG_DELTA } })
+    const optionsWhileTyping = screen.queryAllByRole('option')
+    fireEvent.keyDown(input, { key: EVENT_KEYS.ENTER })
+
+    expect(optionsWhileTyping).toHaveLength(1)
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(screen.queryByRole('option')).toBeNull()
+  })
+
   it('clears all tags', () => {
     const { onChange } = renderTagsBox({ isClearable: true })
     const clearButton = document.querySelector(
@@ -476,6 +488,16 @@ describe('TagsBox editing', () => {
     expect(onChange).not.toHaveBeenCalled()
     expect(input).toHaveProperty('value', TAG_SHORT)
     expect(screen.getByText(new RegExp(TOO_SHORT_TEXT))).toBeTruthy()
+  })
+
+  it('renders no menu once an edit is committed', () => {
+    const { input } = renderTagsBox({ isEditable: true })
+
+    fireEvent.click(screen.getByText(TAG_BETA))
+    typeAndPress(input, TAG_BETA_EDITED)
+
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(screen.queryByRole('option')).toBeNull()
   })
 
   it('does not remove other tags on Backspace in an emptied edit', () => {
