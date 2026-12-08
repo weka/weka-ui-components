@@ -475,6 +475,10 @@ describe('TagsBox editing', () => {
     expect(input).toHaveProperty('value', EMPTY_STRING)
     expect(screen.getByText(TAG_BETA)).toBeTruthy()
   })
+})
+
+describe('TagsBox editing in a disabled field and with repeated tags', () => {
+  afterEach(cleanup)
 
   it('does not edit tags of a disabled field', () => {
     const { input } = renderTagsBox({ isEditable: true, disabled: true })
