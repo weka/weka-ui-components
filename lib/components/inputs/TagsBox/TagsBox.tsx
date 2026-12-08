@@ -247,7 +247,8 @@ function TagsBox({
       return
     }
     if (removedValue) {
-      onChange(tags.filter((tag) => tag !== removedValue.label))
+      const removedIndex = tags.indexOf(removedValue.label)
+      onChange(tags.filter((_, index) => index !== removedIndex))
       return
     }
     onChange(newValue.map((val) => val.label))

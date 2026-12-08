@@ -1,6 +1,7 @@
 import type { TagsBoxProps } from './TagsBox'
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -10,6 +11,7 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { EMPTY_STRING, EVENT_KEYS } from '#consts'
+import Utils from '#utils'
 
 import TagsBox from './TagsBox'
 import { TAG_SEPARATOR } from './tagsBoxUtils'
@@ -66,6 +68,32 @@ function typeAndPress(
 }
 
 const TOOLTIP_DELAY_MS = 600
+
+class ResizeObserverStub {
+  static readonly instances: ResizeObserverStub[] = []
+
+  observed: Element[] = []
+
+  constructor(private readonly callback: () => void) {
+    ResizeObserverStub.instances.push(this)
+  }
+
+  observe(element: Element) {
+    this.observed.push(element)
+  }
+
+  unobserve() {
+    this.observed = []
+  }
+
+  disconnect() {
+    this.observed = []
+  }
+
+  trigger() {
+    this.callback()
+  }
+}
 
 function waitForTooltipDelay() {
   return new Promise((resolve) => {
@@ -187,6 +215,16 @@ describe('TagsBox', () => {
     fireEvent.keyDown(input, { key: EVENT_KEYS.ENTER, isComposing: true })
 
     expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('removes only the clicked copy of a repeated tag', () => {
+    const { onChange } = renderTagsBox({
+      value: [TAG_ALPHA, TAG_BETA, TAG_BETA]
+    })
+
+    fireEvent.click(screen.getAllByLabelText(`Remove ${TAG_BETA}`)[0])
+
+    expect(onChange).toHaveBeenCalledWith([TAG_ALPHA, TAG_BETA])
   })
 
   it('clears all tags', () => {
@@ -463,5 +501,33 @@ describe('TagsBox editing', () => {
     fireEvent.click(screen.getByLabelText(`Remove ${TAG_GAMMA}`))
 
     expect(onChange).toHaveBeenCalledWith([TAG_ALPHA, TAG_BETA])
+  })
+})
+
+describe('TagsBox tag truncation', () => {
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    ResizeObserverStub.instances.length = 0
+  })
+
+  it('observes the tag labels in the document after a tag starts to be cut off', () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+    const isEllipsisActive = vi
+      .spyOn(Utils, 'isEllipsisActive')
+      .mockReturnValue(false)
+    renderTagsBox()
+
+    isEllipsisActive.mockReturnValue(true)
+    act(() => {
+      ResizeObserverStub.instances.forEach((observer) => observer.trigger())
+    })
+
+    const observedLabels = ResizeObserverStub.instances.flatMap(
+      (observer) => observer.observed
+    )
+    expect(observedLabels).toHaveLength(TAGS.length)
+    expect(observedLabels.every((label) => label.isConnected)).toBe(true)
   })
 })

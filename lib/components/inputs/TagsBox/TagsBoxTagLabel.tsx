@@ -46,7 +46,7 @@ function TagsBoxTagLabel(
       resizeObserver.observe(label)
     }
     return () => resizeObserver.disconnect()
-  }, [tag])
+  }, [tag, isTruncated])
 
   const truncatedTagTooltip = isTruncated ? tag : EMPTY_STRING
   const tooltipData = getTagTooltip ? getTagTooltip(tag) : truncatedTagTooltip
