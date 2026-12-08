@@ -77,22 +77,19 @@ function findStickyColumnIdAt(row: Element, clientX: number) {
 }
 
 /**
- * When `clientX` is over a sticky header, the x just past its edge toward the
- * scrolling columns (its left edge for a scroll to the right); otherwise
- * `clientX`. Edge scrolling happens under the sticky row-actions and pinned
- * columns, so this is where the dragged column should follow the scroll to.
+ * When `clientX` is over a sticky header, the x just past its inner edge,
+ * where the scrolling columns pass it (left of the row actions, right of the
+ * pinned column) whichever way the table scrolls; otherwise `clientX`. This is
+ * where the dragged column should follow a scroll to while the pointer rests
+ * on a sticky header.
  */
-export function besideStickyHeaderX(
-  row: Element,
-  clientX: number,
-  direction: number
-) {
+export function besideStickyHeaderX(row: Element, clientX: number) {
   const stickyCell = findStickyCellAt(row, clientX)
   if (!stickyCell) {
     return clientX
   }
   const { left, right } = stickyCell.getBoundingClientRect()
-  return direction > 0 ? left - 1 : right
+  return stickyCell.classList.contains(styles.stickyActions) ? left - 1 : right
 }
 
 /**

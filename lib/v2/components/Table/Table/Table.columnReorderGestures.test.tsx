@@ -36,6 +36,7 @@ const MAX_FRAMES = 20
 const SECONDARY_BUTTON = 2
 const WHEEL_DELTA = 30
 const PAGE_WIDTH = 40
+const SCROLLED_PAST = 2 * COLUMN_WIDTH
 const FRACTIONAL_WIDTH = 100.75
 const STATUS_END_X = [NAME, REGION, STATUS].length * FRACTIONAL_WIDTH
 
@@ -361,6 +362,30 @@ describe('Table column drag gesture', () => {
 
 describe('Table column drag edge scroll', () => {
   mockColumnLayout()
+
+  it('follows a wheel scroll to beside the pinned column while the pointer rests on it', () => {
+    const frames = mockAnimationFrames()
+    render(
+      <Table
+        columnReorder={REORDER_ALL}
+        columns={COLUMNS}
+        data={DATA}
+        pinFirstColumn
+      />
+    )
+    mockScrollableBody()
+    const headerRow = getHeader(NAME).parentElement as HTMLElement
+    Object.defineProperty(headerRow, 'getBoundingClientRect', {
+      value: () => ({ left: -SCROLLED_PAST, right: TABLE_BOUNDS.right })
+    })
+
+    startDrag(REGION)
+    moveMouse({ clientX: columnCenterX(NAME) })
+    fireEvent.wheel(window, { deltaX: WHEEL_DELTA })
+    frames.runAll()
+
+    expect(getHeaderOrder()).toEqual([NAME, STATUS, OWNER, REGION])
+  })
 
   it('keeps scrolling while the pointer rests near an edge, until the end', () => {
     const frames = mockAnimationFrames()
