@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   moveColumnId,
+  moveColumnIdToward,
   normalizeColumnOrder,
   splitColumnIds
 } from './columnOrder'
@@ -59,5 +60,18 @@ describe('moveColumnId', () => {
   it('returns the same order for an unknown id', () => {
     const order = ['a', 'b']
     expect(moveColumnId(order, 'a', 'z')).toBe(order)
+  })
+})
+
+describe('moveColumnIdToward', () => {
+  const RIGHT = 1
+  const order = ['a', 'b', 'c']
+
+  it('moves a column when the target is in the given direction', () => {
+    expect(moveColumnIdToward(order, 'a', 'b', RIGHT)).toEqual(['b', 'a', 'c'])
+  })
+
+  it('returns the same order when the target is the other way', () => {
+    expect(moveColumnIdToward(order, 'c', 'b', RIGHT)).toBe(order)
   })
 })

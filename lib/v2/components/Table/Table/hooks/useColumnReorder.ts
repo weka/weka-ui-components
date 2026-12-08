@@ -36,7 +36,7 @@ import {
   suppressNextClick
 } from '../columnDragDom'
 import {
-  moveColumnId,
+  moveColumnIdToward,
   normalizeColumnOrder,
   splitColumnIds
 } from '../columnOrder'
@@ -90,7 +90,7 @@ type ResolvedColumnOrderParams<TData> = Pick<
 
 /**
  * The rendered column order (saved order with locks applied), which columns
- * can be dragged, and the definition order.
+ * can be dragged, and the function that applies the current locks to an order.
  */
 function useResolvedColumnOrder<TData>({
   columns,
@@ -104,15 +104,17 @@ function useResolvedColumnOrder<TData>({
   const columnIds = useMemo(() => extractTanStackColumnIds(columns), [columns])
   const lockedStart = columnReorder?.lockedStart ?? 0
   const lockedEnd = columnReorder?.lockedEnd ?? 0
+  const resolveOrder = useCallback(
+    (order: ColumnOrderState) =>
+      normalizeColumnOrder(columnIds, order, { lockedStart, lockedEnd }),
+    [columnIds, lockedStart, lockedEnd]
+  )
 
   const resolved = useMemo(() => {
     if (!isEnabled) {
       return { columnOrder: EMPTY_ORDER, movableIds: NO_MOVABLE_IDS }
     }
-    const columnOrder = normalizeColumnOrder(columnIds, savedOrder, {
-      lockedStart,
-      lockedEnd
-    })
+    const columnOrder = resolveOrder(savedOrder)
     if (isGrouped) {
       return { columnOrder, movableIds: NO_MOVABLE_IDS }
     }
@@ -131,14 +133,14 @@ function useResolvedColumnOrder<TData>({
   }, [
     isEnabled,
     isGrouped,
-    columnIds,
+    resolveOrder,
     savedOrder,
     lockedStart,
     lockedEnd,
     pinFirstColumn,
     columnVisibility
   ])
-  return { ...resolved, columnIds }
+  return { ...resolved, resolveOrder }
 }
 
 /** Places the ghost at the pointer on the render that first shows it. */
@@ -230,7 +232,7 @@ export function useColumnReorder<TData>({
   useEffect(() => () => endDragRef.current?.(), [])
 
   const isEnabled = Boolean(columnReorder)
-  const { columnIds, columnOrder, movableIds } = useResolvedColumnOrder({
+  const { columnOrder, movableIds, resolveOrder } = useResolvedColumnOrder({
     columns,
     columnReorder,
     columnVisibility,
@@ -255,10 +257,11 @@ export function useColumnReorder<TData>({
 
   const resetColumnOrder = () => {
     setSavedOrder(EMPTY_ORDER)
-    onColumnOrderChangeRef.current?.(columnIds)
+    onColumnOrderChangeRef.current?.(resolveOrder(EMPTY_ORDER))
   }
 
   const movableIdsRef = useLatestRef(movableIds)
+  const resolveOrderRef = useLatestRef(resolveOrder)
 
   const isColumnMovable = (columnId: string) => movableIds.has(columnId)
 
@@ -318,14 +321,15 @@ export function useColumnReorder<TData>({
       if (!targetId || targetId === columnId || isLockedTarget(targetId)) {
         return
       }
-      // Only move toward the pointer's travel direction; otherwise a narrow
-      // column dragged over a wider one would swap back and forth every move.
-      const step = Math.sign(order.indexOf(targetId) - order.indexOf(columnId))
-      if (step !== direction) {
+      // Locks or columns changed by a re-render mid-drag apply to the
+      // gesture's order too, so it stays the order the table displays.
+      const current = resolveOrderRef.current(order)
+      const next = moveColumnIdToward(current, columnId, targetId, direction)
+      if (next === current) {
         return
       }
       pendingShiftRef.current = { row, before: measureColumnPositions(row) }
-      order = moveColumnId(order, columnId, targetId)
+      order = next
       setSavedOrder(order)
     }
 
@@ -404,7 +408,7 @@ export function useColumnReorder<TData>({
         suppressNextClick()
       }
       if (order !== columnOrder) {
-        onColumnOrderChangeRef.current?.(order)
+        onColumnOrderChangeRef.current?.(resolveOrderRef.current(order))
       }
     }
 

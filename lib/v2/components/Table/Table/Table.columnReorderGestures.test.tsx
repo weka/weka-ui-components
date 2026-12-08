@@ -9,6 +9,7 @@ import {
   COLUMNS,
   DATA,
   dragHeader,
+  FAR_AWAY,
   getGhost,
   getHeader,
   getHeaderOrder,
@@ -25,6 +26,7 @@ import { COLUMN_ID_ATTR, ROW_ACTIONS_COLUMN_ID } from './tableConsts'
 const { NAME, REGION, STATUS, OWNER } = COLUMN_IDS
 
 const REORDER_ALL = {}
+const LOCK_LAST = { lockedEnd: 1 }
 const NEAR_RIGHT_EDGE = TABLE_BOUNDS.right - 10
 const MAX_SCROLL_LEFT = 50
 const MAX_FRAMES = 20
@@ -221,7 +223,7 @@ describe('Table column drag gesture', () => {
     startDrag(REGION)
     rerender(
       <Table
-        columnReorder={{ lockedEnd: 1 }}
+        columnReorder={LOCK_LAST}
         columns={COLUMNS}
         data={DATA}
       />
@@ -231,6 +233,34 @@ describe('Table column drag gesture', () => {
     expect(getGhost()).toHaveClass(BLOCKED_GHOST_CLASS)
     fireEvent.mouseUp(window)
     expect(getHeaderOrder()).toEqual([NAME, REGION, STATUS, OWNER])
+  })
+
+  it('reports the displayed order when the locks change after a move', () => {
+    const onColumnOrderChange = vi.fn()
+    const { rerender } = render(
+      <Table
+        columnReorder={REORDER_ALL}
+        columns={COLUMNS}
+        data={DATA}
+        onColumnOrderChange={onColumnOrderChange}
+      />
+    )
+
+    startDrag(REGION)
+    moveMouse(FAR_AWAY)
+    rerender(
+      <Table
+        columnReorder={LOCK_LAST}
+        columns={COLUMNS}
+        data={DATA}
+        onColumnOrderChange={onColumnOrderChange}
+      />
+    )
+    fireEvent.mouseUp(window)
+
+    const displayedOrder = [NAME, STATUS, REGION, OWNER]
+    expect(getHeaderOrder()).toEqual(displayedOrder)
+    expect(onColumnOrderChange).toHaveBeenCalledWith(displayedOrder)
   })
 
   it('reports the order reached so far when the table unmounts mid-drag', () => {

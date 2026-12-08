@@ -67,3 +67,19 @@ export function moveColumnId(
   next.splice(toIndex, 0, columnId)
   return next
 }
+
+/**
+ * Moves `columnId` to `targetId`'s position only when that is in `direction`
+ * (-1 or 1) from it; otherwise returns `order` unchanged. Following only the
+ * pointer's travel direction keeps a narrow column dragged over a wider one
+ * from swapping back and forth on every move.
+ */
+export function moveColumnIdToward(
+  order: ColumnOrderState,
+  columnId: string,
+  targetId: string,
+  direction: number
+): ColumnOrderState {
+  const step = Math.sign(order.indexOf(targetId) - order.indexOf(columnId))
+  return step === direction ? moveColumnId(order, columnId, targetId) : order
+}
