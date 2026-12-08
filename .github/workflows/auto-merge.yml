@@ -100,16 +100,19 @@ jobs:
               return
             fi
 
+            JUST_APPROVED=false
             if ! jq -e --arg b "$BOT" --arg sha "$HEAD" 'any(.[]; .user.login == $b and .state == "APPROVED" and .commit_id == $sha)' <<< "$REVIEWS" > /dev/null; then
               # Pinned to the checked head, so a push made since then is not approved unseen.
               gh api "repos/$GH_REPO/pulls/$1/reviews" -f commit_id="$HEAD" -f event=APPROVE \
                 -f body="Auto-approved: branch in this repo by a writer, and Copilot recommends approval." --silent
+              JUST_APPROVED=true
             fi
 
-            # UNKNOWN means GitHub is still computing the state, as it does right after an approval.
+            # UNKNOWN means GitHub is still computing the state. Right after an approval it can also
+            # still report BLOCKED, and an approval made with this token starts no new run to retry.
             for _ in 1 2 3 4 5 6; do
               STATE=$(gh pr view "$1" --json mergeStateStatus --jq .mergeStateStatus)
-              if [ "$STATE" != UNKNOWN ]; then
+              if [ "$STATE" != UNKNOWN ] && { [ "$JUST_APPROVED" = false ] || [ "$STATE" != BLOCKED ]; }; then
                 break
               fi
               sleep 5
