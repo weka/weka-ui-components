@@ -1,0 +1,17 @@
+name: Auto Merge Trigger
+
+# pull_request_review runs the PR's own copy of a workflow, so this one holds no permissions and only
+# starts Auto Merge, which runs main's copy through workflow_run.
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions: {}
+
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Review event on PR #$PR"
+        env:
+          PR: ${{ github.event.pull_request.number }}

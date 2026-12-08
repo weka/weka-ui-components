@@ -1,134 +1,126 @@
 name: Auto Merge
 
+# Every trigger here runs main's copy of this file, so a PR cannot change the rules it is merged by.
+# pull_request_review would run the PR's own copy, so reviews arrive through Auto Merge Trigger.
 on:
-  pull_request:
-    types: [synchronize, reopened, ready_for_review]
-  pull_request_review:
-    types: [submitted, dismissed]
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, edited, labeled, unlabeled]
+  workflow_run:
+    workflows: [Build and Test, Auto Merge Trigger]
+    types: [completed]
+  # Resolving a review thread starts no workflow, so a PR whose last blocker was a thread waits for this.
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
 
+permissions: {}
+
+# Every run checks all open PRs, so a newer pending run replacing an older one loses nothing.
 concurrency:
-  group: auto-merge-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
-permissions:
-  contents: read
-  pull-requests: write
+  group: auto-merge
+  cancel-in-progress: false
 
 jobs:
   auto-merge:
-    # Who can be auto-merged is decided only by these checks and the permission lookup below. The
-    # Copilot verdict only gates quality: a PR's own text can steer it. A branch in this repo needs
-    # write access to push; forks never qualify. Only main has the ruleset that enforces CI and
-    # resolved threads, so PRs into other branches never qualify either.
-    if: >-
-      github.event.pull_request.base.ref == 'main' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.user.type == 'User' &&
-      !github.event.pull_request.draft
     runs-on: ubuntu-latest
-
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
     steps:
-      # Auto-merge must be enabled by an app: a merge enabled with GITHUB_TOKEN pushes to main
-      # without triggering Auto Release.
-      - uses: actions/create-github-app-token@v1
-        id: app-token
-        with:
-          app-id: 919414
-          private-key: ${{ secrets.WEKA_VERSION_BUMPER_PRIVATE_KEY }}
-
-      - name: Enable or disable auto-merge
+      # Checks out nothing: pull_request_target holds a write token, and no PR code may run with it.
+      - name: Approve and merge ready PRs
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-          APP_TOKEN: ${{ steps.app-token.outputs.token }}
-          PR: ${{ github.event.pull_request.number }}
-          AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           set -euo pipefail
 
-          PR_STATE=$(gh pr view "$PR" --json id,headRefOid,autoMergeRequest)
-          PR_ID=$(jq -r .id <<<"$PR_STATE")
-          HEAD_SHA=$(jq -r .headRefOid <<<"$PR_STATE")
-          AUTO_MERGE_BY=$(jq -r '.autoMergeRequest.enabledBy.login // ""' <<<"$PR_STATE")
-          APP_LOGIN='^(app/)?weka-version-bumper(\[bot\])?$'
+          COPILOT='copilot-pull-request-reviewer[bot]'
+          BOT='github-actions[bot]'
+          VETO_LABEL='no-auto-merge'
+          APPROVED_VERDICT='### 🟢 Approval recommended'
+          KNOWN_VERDICTS=$'### 🟢 Approval recommended\n### 🟡 Changes recommended\n### 🔵 Needs a closer look'
+          MERGED=false
 
-          # Auto-merge a person enabled is theirs; only the app's own request is withdrawn.
-          not_auto_merging() {
-            echo "::notice::$1, not auto-merging"
-            if [[ "$AUTO_MERGE_BY" =~ $APP_LOGIN ]]; then
-              GH_TOKEN="$APP_TOKEN" gh pr merge "$PR" --disable-auto
+          # Who can be auto-merged is decided by these checks alone. The Copilot verdict only gates
+          # quality, since a PR's own text can steer it. A branch in this repo needs write access to
+          # push, and only main has the ruleset that enforces CI and resolved threads. Errors are not
+          # fatal inside $(...), so every check passes only on an exact expected value.
+          blocker() {
+            local pr=$1 head=$2 reviews=$3 permission verdict
+            if [ "$(jq -r .baseRefName <<< "$pr")" != main ]; then
+              echo "does not target main"
+            elif [ "$(jq -r .isCrossRepository <<< "$pr")" != false ]; then
+              echo "comes from a fork"
+            elif [ "$(jq -r .author.is_bot <<< "$pr")" != false ]; then
+              echo "was opened by a bot"
+            elif [ "$(jq -r .isDraft <<< "$pr")" != false ]; then
+              echo "is a draft"
+            elif ! jq -e --arg l "$VETO_LABEL" 'all(.labels[]; .name != $l)' <<< "$pr" > /dev/null; then
+              echo "has the $VETO_LABEL label"
+            else
+              # A failed lookup only withdraws the approval until the next run.
+              permission=$(gh api "repos/$GH_REPO/collaborators/$(jq -r .author.login <<< "$pr")/permission" --jq .permission 2> /dev/null || echo unknown)
+              if [ "$permission" != admin ] && [ "$permission" != write ]; then
+                echo "author has $permission access"
+                return
+              fi
+              # Follow-up reviews without a verdict heading must not hide an earlier verdict.
+              verdict=$(jq -r --arg c "$COPILOT" --arg sha "$head" '
+                [.[] | select(.user.login == $c and .commit_id == $sha and .state != "DISMISSED")
+                  | [(.body // "") | gsub("\r"; "") | splits("\n") | select(startswith("### "))][0]
+                  | select(. != null)] | last // ""' <<< "$reviews")
+              if [ -n "$verdict" ] && ! grep -qxF -- "$verdict" <<< "$KNOWN_VERDICTS"; then
+                echo "::warning::Unrecognised Copilot verdict '$verdict'. If Copilot changed its review format, update this workflow; until then nothing auto-merges." >&2
+              fi
+              if [ "$verdict" != "$APPROVED_VERDICT" ]; then
+                echo "has no Copilot approval recommendation for ${head:0:7}"
+              fi
             fi
           }
 
-          # No fallback on a failed lookup: a red run is visible, while skipping would silently
-          # leave an earlier auto-merge enabled.
-          PERMISSION=$(gh api "repos/$GH_REPO/collaborators/$AUTHOR/permission" --jq .permission)
-          if [[ "$PERMISSION" != admin && "$PERMISSION" != write ]]; then
-            not_auto_merging "$AUTHOR has '$PERMISSION' access"
-            exit 0
-          fi
+          for NUMBER in $(gh pr list --state open --limit 200 --json number --jq '.[].number'); do
+            PR=$(gh pr view "$NUMBER" --json number,baseRefName,headRefOid,isCrossRepository,isDraft,author,labels)
+            HEAD=$(jq -r .headRefOid <<< "$PR")
+            REVIEWS=$(gh api --paginate --slurp "repos/$GH_REPO/pulls/$NUMBER/reviews" | jq -c 'add // []')
+            BLOCKER=$(blocker "$PR" "$HEAD" "$REVIEWS")
 
-          REVIEWS=$(gh api --paginate --slurp "repos/$GH_REPO/pulls/$PR/reviews" | jq -c 'add // []')
-
-          HEAD_REVIEWS=$(jq -c --arg sha "$HEAD_SHA" '[.[]
-            | select(.user.login == "copilot-pull-request-reviewer[bot]" and .commit_id == $sha and .state != "DISMISSED")]' <<<"$REVIEWS")
-          VERDICT=$(jq -r 'last | [(.body // "") | splits("\n") | select(startswith("### "))][0] // ""' <<<"$HEAD_REVIEWS")
-          echo "Copilot verdict on ${HEAD_SHA:0:7}: ${VERDICT:-none}"
-
-          KNOWN_VERDICTS=$'### 🟢 Approval recommended\n### 🟡 Changes recommended\n### 🔵 Needs a closer look'
-          if [[ "$HEAD_REVIEWS" != "[]" ]] && ! grep -qxF -- "$VERDICT" <<<"$KNOWN_VERDICTS"; then
-            echo "::warning::Unrecognised Copilot verdict '$VERDICT'. If Copilot changed its review format, update this workflow; until then nothing auto-merges."
-          fi
-
-          # Dismissing the bot approval is how a person vetoes auto-merge. If "Dismiss stale
-          # approvals" is ever turned on, a push would also count as a veto.
-          BOT_APPROVAL=$(jq -r '
-            [.[] | select(.user.login == "github-actions[bot]") | .state]
-            | if index("DISMISSED") then "dismissed" elif index("APPROVED") then "approved" else "none" end' <<<"$REVIEWS")
-
-          if [[ "$BOT_APPROVAL" == dismissed ]]; then
-            not_auto_merging "The auto-approval was dismissed"
-            exit 0
-          fi
-          if [[ "$VERDICT" != "### 🟢 Approval recommended" ]]; then
-            not_auto_merging "Copilot has not recommended approval of ${HEAD_SHA:0:7}"
-            exit 0
-          fi
-
-          if [[ "$BOT_APPROVAL" == none ]]; then
-            gh pr review "$PR" --approve --body "Auto-approved: branch in this repo by a writer, Copilot recommends approval."
-          fi
-          if [[ -n "$AUTO_MERGE_BY" ]]; then
-            echo "Auto-merge is already enabled by $AUTO_MERGE_BY"
-            exit 0
-          fi
-          # The mutation is called directly rather than through `gh pr merge --auto`, which may
-          # merge at once when it judges the PR mergeable, and the app can bypass the main ruleset.
-          if ENABLE_OUTPUT=$(GH_TOKEN="$APP_TOKEN" gh api graphql \
-            -f query='mutation($id: ID!, $sha: GitObjectID!) {
-              enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: SQUASH, expectedHeadOid: $sha}) { clientMutationId }
-            }' -f id="$PR_ID" -f sha="$HEAD_SHA" 2>&1); then
-            exit 0
-          fi
-          if ! grep -q 'is in clean status' <<<"$ENABLE_OUTPUT"; then
-            echo "$ENABLE_OUTPUT" >&2
-            exit 1
-          fi
-
-          # GitHub refuses auto-merge on a PR it already considers mergeable, the usual case when CI
-          # finishes before Copilot's review. The app's view of that cannot be trusted because the
-          # app bypasses the main ruleset, so merge only when the PR is also CLEAN for this job's own
-          # token, which cannot bypass it. UNKNOWN means GitHub is still computing the state.
-          for _ in 1 2 3 4 5 6; do
-            MERGE_STATE=$(gh pr view "$PR" --json mergeStateStatus --jq .mergeStateStatus)
-            if [[ "$MERGE_STATE" != UNKNOWN ]]; then
-              break
+            if [ -n "$BLOCKER" ]; then
+              # Stale approvals are not dismissed on push, so the bot's own approval of an earlier head
+              # would otherwise still let anyone merge.
+              for ID in $(jq -r --arg b "$BOT" '.[] | select(.user.login == $b and .state == "APPROVED") | .id' <<< "$REVIEWS"); do
+                echo "::notice::PR #$NUMBER $BLOCKER, withdrawing the auto-approval"
+                gh api -X PUT "repos/$GH_REPO/pulls/$NUMBER/reviews/$ID/dismissals" \
+                  -f event=DISMISS -f message="Auto-merge withdrawn: the PR $BLOCKER." --silent
+              done
+              continue
             fi
-            sleep 5
+
+            if ! jq -e --arg b "$BOT" --arg sha "$HEAD" 'any(.[]; .user.login == $b and .state == "APPROVED" and .commit_id == $sha)' <<< "$REVIEWS" > /dev/null; then
+              # Pinned to the checked head, so a push made since then is not approved unseen.
+              gh api "repos/$GH_REPO/pulls/$NUMBER/reviews" -f commit_id="$HEAD" -f event=APPROVE \
+                -f body="Auto-approved: branch in this repo by a writer, and Copilot recommends approval." --silent
+            fi
+
+            # UNKNOWN means GitHub is still computing the state, as it does right after an approval.
+            for _ in 1 2 3 4 5 6; do
+              STATE=$(gh pr view "$NUMBER" --json mergeStateStatus --jq .mergeStateStatus)
+              if [ "$STATE" != UNKNOWN ]; then
+                break
+              fi
+              sleep 5
+            done
+            if [ "$STATE" != CLEAN ]; then
+              echo "::notice::PR #$NUMBER is approved but $STATE, waiting for CI or review threads"
+              continue
+            fi
+            echo "::notice::Merging PR #$NUMBER"
+            gh pr merge "$NUMBER" --squash --match-head-commit "$HEAD"
+            MERGED=true
           done
-          if [[ "$MERGE_STATE" != CLEAN ]]; then
-            echo "::error::GitHub refused auto-merge as already mergeable, but without bypass the PR is $MERGE_STATE; not merging"
-            exit 1
+
+          # A merge made with this token starts no push workflows, so the release is started here.
+          if [ "$MERGED" = true ]; then
+            gh workflow run release.yml --ref main
           fi
-          echo "The PR is already mergeable, merging it now"
-          GH_TOKEN="$APP_TOKEN" gh pr merge "$PR" --squash --match-head-commit "$HEAD_SHA"
