@@ -226,8 +226,9 @@ export function useColumnReorder<TData>({
   usePendingColumnShift(pendingShiftRef, columnOrder, scrollContainerRef)
 
   const handleColumnOrderChange: OnChangeFn<ColumnOrderState> = useCallback(
-    (updater) => setSavedOrder(functionalUpdate(updater, columnOrder)),
-    [columnOrder]
+    (updater) =>
+      setSavedOrder((saved) => functionalUpdate(updater, resolveOrder(saved))),
+    [resolveOrder]
   )
 
   const reportDefaultColumnOrder = () =>

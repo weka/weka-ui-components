@@ -204,6 +204,44 @@ describe('Table column reorder', () => {
   })
 })
 
+describe('Table column order set through the table instance', () => {
+  mockColumnLayout()
+
+  it('applies each of several updates made in one event', () => {
+    const reverse = (order: string[]) => [...order].reverse()
+    const firstToEnd = ([first, ...rest]: string[]) => [...rest, first]
+    const columnsWithOrderControl: typeof COLUMNS = [
+      {
+        accessorKey: NAME,
+        enableSorting: false,
+        header: ({ table }) => (
+          <button
+            type='button'
+            onClick={() => {
+              table.setColumnOrder(reverse)
+              table.setColumnOrder(firstToEnd)
+            }}
+          >
+            Reorder twice
+          </button>
+        )
+      },
+      ...COLUMNS.slice(1)
+    ]
+    render(
+      <Table
+        columnReorder={{}}
+        columns={columnsWithOrderControl}
+        data={DATA}
+      />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reorder twice' }))
+
+    expect(getHeaderOrder()).toEqual([STATUS, REGION, NAME, OWNER])
+  })
+})
+
 describe('Table column order without columnReorder', () => {
   mockColumnLayout()
 
