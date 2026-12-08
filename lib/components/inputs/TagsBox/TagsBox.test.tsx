@@ -217,14 +217,14 @@ describe('TagsBox', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('removes only the clicked copy of a repeated tag', () => {
+  it('shows a repeated tag once and removes it with its copies', () => {
     const { onChange } = renderTagsBox({
       value: [TAG_ALPHA, TAG_BETA, TAG_BETA]
     })
 
-    fireEvent.click(screen.getAllByLabelText(`Remove ${TAG_BETA}`)[0])
+    fireEvent.click(screen.getByLabelText(`Remove ${TAG_BETA}`))
 
-    expect(onChange).toHaveBeenCalledWith([TAG_ALPHA, TAG_BETA])
+    expect(onChange).toHaveBeenCalledWith([TAG_ALPHA])
   })
 
   it('clears all tags', () => {
@@ -498,34 +498,16 @@ describe('TagsBox editing in a disabled field and with repeated tags', () => {
     expect(screen.getByText(TAG_BETA)).toBeTruthy()
   })
 
-  it('edits only one copy of a repeated tag', () => {
+  it('edits a repeated tag as one tag', () => {
     const { onChange, input } = renderTagsBox({
       isEditable: true,
       value: [TAG_ALPHA, TAG_BETA, TAG_BETA]
     })
 
-    fireEvent.click(screen.getAllByText(TAG_BETA)[0])
-    const copiesWhileEditing = screen.getAllByText(TAG_BETA)
+    fireEvent.click(screen.getByText(TAG_BETA))
     typeAndPress(input, TAG_BETA_EDITED)
 
-    expect(copiesWhileEditing).toHaveLength(1)
-    expect(onChange).toHaveBeenCalledWith([
-      TAG_ALPHA,
-      TAG_BETA_EDITED,
-      TAG_BETA
-    ])
-  })
-
-  it('removes only one copy of a repeated tag when its text is cleared', () => {
-    const { onChange, input } = renderTagsBox({
-      isEditable: true,
-      value: [TAG_ALPHA, TAG_BETA, TAG_BETA]
-    })
-
-    fireEvent.click(screen.getAllByText(TAG_BETA)[0])
-    typeAndPress(input, EMPTY_STRING)
-
-    expect(onChange).toHaveBeenCalledWith([TAG_ALPHA, TAG_BETA])
+    expect(onChange).toHaveBeenCalledWith([TAG_ALPHA, TAG_BETA_EDITED])
   })
 
   it('keeps the edited tag when another tag is removed', () => {

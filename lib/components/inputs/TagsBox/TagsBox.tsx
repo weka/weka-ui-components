@@ -101,7 +101,7 @@ function TagsBox({
   isEditable = false,
   ...rest
 }: TagsBoxProps) {
-  const tags: string[] = value ?? []
+  const tags = Array.from(new Set<string>(value ?? []))
   const [editValue, setEditValue] = useState(EMPTY_STRING)
   const [editValueError, setEditErrorValue] = useState(false)
   const [editedTag, setEditedTag] = useState<string | null>(null)
