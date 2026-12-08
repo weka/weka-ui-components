@@ -27,7 +27,8 @@ const DRAG_START_THRESHOLD = 5
 export const PRIMARY_BUTTON = 0
 /** `MouseEvent.buttons` bit set while the primary button is held. */
 const PRIMARY_BUTTON_HELD = 1
-const PASSIVE = { passive: true }
+/** Lets the wheel handler cancel the page scroll; listeners are passive by default on `window`. */
+const NOT_PASSIVE = { passive: false }
 
 export interface PendingColumnShift {
   row: Element
@@ -182,6 +183,9 @@ export function startColumnDragGesture(ctx: ColumnDragGestureContext) {
     if (!isDragging) {
       return
     }
+    // The wheel lands on the drag layer, not the table, so the browser would
+    // scroll the page as well.
+    wheelEvent.preventDefault()
     const direction = scrollByWheel(
       ctx.scrollContainerRef.current,
       wheelEvent,
@@ -240,7 +244,7 @@ export function startColumnDragGesture(ctx: ColumnDragGestureContext) {
   window.addEventListener(DOM_EVENTS.MOUSEMOVE, handleMove)
   window.addEventListener(DOM_EVENTS.MOUSEUP, handleUp)
   window.addEventListener(DOM_EVENTS.BLUR, handleBlur)
-  window.addEventListener(DOM_EVENTS.WHEEL, handleWheel, PASSIVE)
+  window.addEventListener(DOM_EVENTS.WHEEL, handleWheel, NOT_PASSIVE)
   window.addEventListener(DOM_EVENTS.CONTEXTMENU, preventContextMenu)
   return handleBlur
 }

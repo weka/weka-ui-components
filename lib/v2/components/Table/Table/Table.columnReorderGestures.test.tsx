@@ -447,17 +447,28 @@ describe('Table column drag input', () => {
     ])
   })
 
-  it('scrolls the table body and header with the wheel while dragging', () => {
+  it('scrolls the table body and header, not the page, with the wheel while dragging', () => {
     renderReorderable()
     const body = mockScrollableBody()
     const header = mockScrollable('tableHeaderWrapper')
 
     startDrag(REGION)
     moveMouse({ clientX: columnCenterX(STATUS) })
-    fireEvent.wheel(window, { deltaX: WHEEL_DELTA })
+    const isPageScrolled = fireEvent.wheel(window, { deltaX: WHEEL_DELTA })
 
+    expect(isPageScrolled).toBe(false)
     expect(body.scrollLeft).toBe(WHEEL_DELTA)
     expect(header.scrollLeft).toBe(WHEEL_DELTA)
+    fireEvent.mouseUp(window)
+  })
+
+  it('leaves the wheel alone before the drag starts', () => {
+    renderReorderable()
+    mockScrollableBody()
+
+    startDrag(REGION)
+
+    expect(fireEvent.wheel(window, { deltaX: WHEEL_DELTA })).toBe(true)
     fireEvent.mouseUp(window)
   })
 })
