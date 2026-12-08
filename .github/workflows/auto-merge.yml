@@ -114,8 +114,10 @@ jobs:
               fi
               sleep 5
             done
+            # Only CLEAN merges: UNSTABLE means a check failed, and BEHIND cannot occur while the ruleset
+            # does not require an up-to-date branch. Updating the branch with this token would start no CI.
             if [ "$STATE" != CLEAN ]; then
-              echo "::notice::PR #$1 is approved but $STATE, waiting for CI or review threads"
+              echo "::notice::PR #$1 is approved but its merge state is $STATE, not CLEAN; waiting"
               return
             fi
             echo "::notice::Merging PR #$1"
