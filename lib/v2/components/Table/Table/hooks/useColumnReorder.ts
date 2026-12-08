@@ -26,7 +26,6 @@ import { normalizeColumnOrder, splitColumnIds } from '../columnOrder'
 
 import styles from '../table.module.scss'
 
-const FOCUSABLE_SELECTOR = '[tabindex]'
 const EMPTY_ORDER: ColumnOrderState = []
 const NO_MOVABLE_IDS = new Set<string>()
 
@@ -255,15 +254,6 @@ export function useColumnReorder<TData>({
     ) {
       return
     }
-    // Without this the drag would also select header text, or start the
-    // browser's own drag of selected text, which stops the mouse events.
-    // That also skips focusing the sort label, so focus it here.
-    event.preventDefault()
-    const focusTarget = target.closest<HTMLElement>(FOCUSABLE_SELECTOR)
-    if (focusTarget && header.contains(focusTarget)) {
-      focusTarget.focus({ preventScroll: true })
-    }
-
     endDragRef.current?.()
     endDragRef.current = startColumnDragGesture({
       columnId,

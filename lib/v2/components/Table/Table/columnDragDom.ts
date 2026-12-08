@@ -248,6 +248,17 @@ export function scrollNearEdge(
   return Math.sign(container.scrollLeft - before)
 }
 
+/** A wheel delta in pixels, whatever unit its `deltaMode` reports it in. */
+function toPixels(delta: number, deltaMode: number, pageSize: number) {
+  if (deltaMode === WheelEvent.DOM_DELTA_LINE) {
+    return delta * WHEEL_LINE_HEIGHT
+  }
+  if (deltaMode === WheelEvent.DOM_DELTA_PAGE) {
+    return delta * pageSize
+  }
+  return delta
+}
+
 /**
  * Scrolls `container` by a wheel event's deltas, keeping `follower` (the
  * header) in step as `scrollNearEdge` does, and returns the horizontal
@@ -261,11 +272,17 @@ export function scrollByWheel(
   if (!container) {
     return 0
   }
-  const scale =
-    event.deltaMode === WheelEvent.DOM_DELTA_LINE ? WHEEL_LINE_HEIGHT : 1
   const before = container.scrollLeft
-  container.scrollLeft += event.deltaX * scale
-  container.scrollTop += event.deltaY * scale
+  container.scrollLeft += toPixels(
+    event.deltaX,
+    event.deltaMode,
+    container.clientWidth
+  )
+  container.scrollTop += toPixels(
+    event.deltaY,
+    event.deltaMode,
+    container.clientHeight
+  )
   if (follower) {
     follower.scrollLeft = container.scrollLeft
   }

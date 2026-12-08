@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
+import { DOM_EVENTS } from '#v2/utils/consts'
+
 import {
   BLOCKED_GHOST_CLASS,
   COLUMN_IDS,
@@ -32,6 +34,7 @@ const MAX_SCROLL_LEFT = 50
 const MAX_FRAMES = 20
 const SECONDARY_BUTTON = 2
 const WHEEL_DELTA = 30
+const PAGE_WIDTH = 40
 
 const startDrag = (columnId: string) =>
   fireEvent.mouseDown(getHeader(columnId), {
@@ -399,18 +402,25 @@ describe('Table column drag input', () => {
       />
     )
 
-  it('keeps the press from selecting header text, and focuses the sort label', () => {
+  it('keeps the press from selecting header text or starting a native drag', () => {
     renderReorderable()
     const sortLabel = screen.getByRole('button', { name: 'Region' })
+    const startSelection = () =>
+      fireEvent(
+        sortLabel,
+        new Event(DOM_EVENTS.SELECTSTART, { bubbles: true, cancelable: true })
+      )
 
-    const isDefaultKept = fireEvent.mouseDown(sortLabel, {
+    const isPressDefaultKept = fireEvent.mouseDown(sortLabel, {
       button: 0,
       clientX: columnCenterX(REGION)
     })
 
-    expect(isDefaultKept).toBe(false)
-    expect(sortLabel).toHaveFocus()
+    expect(isPressDefaultKept).toBe(true)
+    expect(startSelection()).toBe(false)
+    expect(fireEvent.dragStart(sortLabel)).toBe(false)
     fireEvent.mouseUp(window)
+    expect(startSelection()).toBe(true)
   })
 
   it('does not report an order dragged away and back before the drop', () => {
@@ -459,6 +469,22 @@ describe('Table column drag input', () => {
     expect(isPageScrolled).toBe(false)
     expect(body.scrollLeft).toBe(WHEEL_DELTA)
     expect(header.scrollLeft).toBe(WHEEL_DELTA)
+    fireEvent.mouseUp(window)
+  })
+
+  it('scrolls a page per page-mode wheel step while dragging', () => {
+    renderReorderable()
+    const body = mockScrollableBody()
+    Object.defineProperty(body, 'clientWidth', { value: PAGE_WIDTH })
+
+    startDrag(REGION)
+    moveMouse({ clientX: columnCenterX(STATUS) })
+    fireEvent.wheel(window, {
+      deltaX: 1,
+      deltaMode: WheelEvent.DOM_DELTA_PAGE
+    })
+
+    expect(body.scrollLeft).toBe(PAGE_WIDTH)
     fireEvent.mouseUp(window)
   })
 

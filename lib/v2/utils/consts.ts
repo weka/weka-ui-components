@@ -75,11 +75,13 @@ export const DOM_EVENTS = {
   CLICK: 'click',
   CONTEXTMENU: 'contextmenu',
   COPY: 'copy',
+  DRAGSTART: 'dragstart',
   KEYDOWN: 'keydown',
   MOUSEDOWN: 'mousedown',
   MOUSEMOVE: 'mousemove',
   MOUSEUP: 'mouseup',
   RESIZE: 'resize',
+  SELECTSTART: 'selectstart',
   WHEEL: 'wheel'
 } as const
 

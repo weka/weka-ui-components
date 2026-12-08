@@ -29,6 +29,17 @@ export const PRIMARY_BUTTON = 0
 const PRIMARY_BUTTON_HELD = 1
 /** Lets the wheel handler cancel the page scroll; listeners are passive by default on `window`. */
 const NOT_PASSIVE = { passive: false }
+/**
+ * Browser defaults cancelled for the whole press. Text selection and the
+ * browser's own drag of selected text would otherwise start with the press;
+ * a native drag also stops the mouse events. Cancelling these, not the
+ * `mousedown`, leaves the header's own click and focus alone.
+ */
+const CANCELLED_DEFAULTS = [
+  DOM_EVENTS.SELECTSTART,
+  DOM_EVENTS.DRAGSTART,
+  DOM_EVENTS.CONTEXTMENU
+]
 
 export interface PendingColumnShift {
   row: Element
@@ -196,8 +207,7 @@ export function startColumnDragGesture(ctx: ColumnDragGestureContext) {
     }
   }
 
-  const preventContextMenu = (menuEvent: MouseEvent) =>
-    menuEvent.preventDefault()
+  const cancelDefault = (defaultEvent: Event) => defaultEvent.preventDefault()
 
   const endDrag = () => {
     cancelAnimationFrame(edgeScrollFrame)
@@ -205,7 +215,9 @@ export function startColumnDragGesture(ctx: ColumnDragGestureContext) {
     window.removeEventListener(DOM_EVENTS.MOUSEUP, handleUp)
     window.removeEventListener(DOM_EVENTS.BLUR, handleBlur)
     window.removeEventListener(DOM_EVENTS.WHEEL, handleWheel)
-    window.removeEventListener(DOM_EVENTS.CONTEXTMENU, preventContextMenu)
+    CANCELLED_DEFAULTS.forEach((eventName) =>
+      window.removeEventListener(eventName, cancelDefault)
+    )
     document.documentElement.classList.remove(styles.columnDragging)
     ctx.setDragGhost(null)
     ctx.setDraggingColumnId(undefined)
@@ -245,6 +257,8 @@ export function startColumnDragGesture(ctx: ColumnDragGestureContext) {
   window.addEventListener(DOM_EVENTS.MOUSEUP, handleUp)
   window.addEventListener(DOM_EVENTS.BLUR, handleBlur)
   window.addEventListener(DOM_EVENTS.WHEEL, handleWheel, NOT_PASSIVE)
-  window.addEventListener(DOM_EVENTS.CONTEXTMENU, preventContextMenu)
+  CANCELLED_DEFAULTS.forEach((eventName) =>
+    window.addEventListener(eventName, cancelDefault)
+  )
   return handleBlur
 }
