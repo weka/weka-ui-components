@@ -126,7 +126,9 @@ jobs:
           # One PR's failure must not stop the others or the release of PRs merged before it. The
           # subshell turns set -e back on, which a conditional context would switch off.
           FAILED=false
-          for NUMBER in $(gh pr list --state open --limit 200 --json number --jq '.[].number'); do
+          # Assigned first: a failure inside a for list's $(...) would end the run green with no PR checked.
+          NUMBERS=$(gh pr list --state open --limit 200 --json number --jq '.[].number')
+          for NUMBER in $NUMBERS; do
             set +e
             (set -e; handle_pr "$NUMBER")
             STATUS=$?
