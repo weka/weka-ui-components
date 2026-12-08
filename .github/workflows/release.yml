@@ -60,7 +60,7 @@ jobs:
           # The squash subject's (#N) is read first because the commit-to-PR index can lag right after a
           # merge, and an empty answer would silently turn a patch or major release into a minor one.
           find_pr() {
-            local number pr attempt
+            local number pr attempt failed
             number=$(git log -1 --format=%s "$1" | grep -oE '\(#[0-9]+\)$' | tr -d '(#)' || true)
             if [ -n "$number" ] && pr=$(gh api "repos/$REPO/pulls/$number" 2> /dev/null) &&
               jq -e --arg c "$1" '.merge_commit_sha == $c and .base.ref == "main"' <<< "$pr" > /dev/null; then
@@ -68,15 +68,23 @@ jobs:
               return 0
             fi
             for attempt in 1 2 3; do
-              pr=$(gh api "repos/$REPO/commits/$1/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main")] | first // empty') || return 1
-              if [ -n "$pr" ]; then
-                echo "$pr"
-                return 0
+              failed=""
+              if pr=$(gh api "repos/$REPO/commits/$1/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main")] | first // empty'); then
+                if [ -n "$pr" ]; then
+                  echo "$pr"
+                  return 0
+                fi
+              else
+                failed=true
               fi
               if [ "$attempt" -lt 3 ]; then
                 sleep 10
               fi
             done
+            if [ -n "$failed" ]; then
+              echo "::error::Could not look up the PR for $1" >&2
+              return 1
+            fi
           }
           skip() {
             echo "::notice::$1"
@@ -239,10 +247,17 @@ jobs:
           NODE_AUTH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.plan.outputs.version }}
         run: |
-          # npm view prints nothing, and still succeeds, for a version that is not published.
-          if [ -n "$(npm view "$(jq -r .name package.json)@$VERSION" version 2> /dev/null)" ]; then
-            echo "::notice::$VERSION is already published"
-            exit 0
+          # A version that is not published fails with E404; any other failure must not be taken for it.
+          ERR_FILE="$RUNNER_TEMP/npm-view.err"
+          if PUBLISHED=$(npm view "$(jq -r .name package.json)@$VERSION" version 2> "$ERR_FILE"); then
+            if [ -n "$PUBLISHED" ]; then
+              echo "::notice::$VERSION is already published"
+              exit 0
+            fi
+          elif ! grep -q 'E404' "$ERR_FILE"; then
+            cat "$ERR_FILE"
+            echo "::error::Could not check whether $VERSION is already published"
+            exit 1
           fi
           yarn config set npmScopes.weka.npmRegistryServer "https://npm.pkg.github.com"
           yarn config set npmScopes.weka.npmAuthToken "$NPM_TOKEN"
