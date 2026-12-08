@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  isSameColumnOrder,
   moveColumnId,
   moveColumnIdToward,
   normalizeColumnOrder,
@@ -73,5 +74,15 @@ describe('moveColumnIdToward', () => {
 
   it('returns the same order when the target is the other way', () => {
     expect(moveColumnIdToward(order, 'c', 'b', RIGHT)).toBe(order)
+  })
+})
+
+describe('isSameColumnOrder', () => {
+  it('is true for equal ids in the same order, even in different arrays', () => {
+    expect(isSameColumnOrder(['a', 'b'], ['a', 'b'])).toBe(true)
+  })
+
+  it('is false for the same ids in another order', () => {
+    expect(isSameColumnOrder(['a', 'b'], ['b', 'a'])).toBe(false)
   })
 })

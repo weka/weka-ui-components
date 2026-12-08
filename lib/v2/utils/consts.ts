@@ -73,6 +73,7 @@ export const KEYBOARD_KEYS = {
 export const DOM_EVENTS = {
   BLUR: 'blur',
   CLICK: 'click',
+  CONTEXTMENU: 'contextmenu',
   COPY: 'copy',
   KEYDOWN: 'keydown',
   MOUSEDOWN: 'mousedown',

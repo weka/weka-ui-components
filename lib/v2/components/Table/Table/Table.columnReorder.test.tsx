@@ -35,6 +35,9 @@ import { COLUMN_ID_ATTR, ROW_ACTIONS_COLUMN_ID } from './tableConsts'
 
 const { NAME, REGION, STATUS, OWNER } = COLUMN_IDS
 
+const SETTINGS_BUTTON_TESTID = 'table-settings-button'
+const RESET_DEFAULTS_TESTID = 'table-settings-reset-defaults'
+
 const countAnimatedCells = (columnId: string) =>
   animate.mock.contexts.filter(
     (cell) => (cell as HTMLElement).getAttribute(COLUMN_ID_ATTR) === columnId
@@ -170,8 +173,8 @@ describe('Table column reorder', () => {
       />
     )
 
-    fireEvent.click(screen.getByTestId('table-settings-button'))
-    fireEvent.click(screen.getByTestId('table-settings-reset-defaults'))
+    fireEvent.click(screen.getByTestId(SETTINGS_BUTTON_TESTID))
+    fireEvent.click(screen.getByTestId(RESET_DEFAULTS_TESTID))
 
     const definitionOrder = [NAME, REGION, STATUS, OWNER]
     expect(getHeaderOrder()).toEqual(definitionOrder)
@@ -231,6 +234,23 @@ describe('Table column order without columnReorder', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Owner first' }))
 
     expect(getHeaderOrder()).toEqual(ownerFirst)
+  })
+
+  it('does not report the column order on reset to defaults', () => {
+    const onColumnOrderChange = vi.fn()
+    render(
+      <Table
+        columns={COLUMNS}
+        data={DATA}
+        onColumnOrderChange={onColumnOrderChange}
+        onResetToDefaults={vi.fn()}
+      />
+    )
+
+    fireEvent.click(screen.getByTestId(SETTINGS_BUTTON_TESTID))
+    fireEvent.click(screen.getByTestId(RESET_DEFAULTS_TESTID))
+
+    expect(onColumnOrderChange).not.toHaveBeenCalled()
   })
 })
 

@@ -83,3 +83,14 @@ export function moveColumnIdToward(
   const step = Math.sign(order.indexOf(targetId) - order.indexOf(columnId))
   return step === direction ? moveColumnId(order, columnId, targetId) : order
 }
+
+/** True when both orders list the same ids in the same order. */
+export function isSameColumnOrder(
+  first: ColumnOrderState,
+  second: ColumnOrderState
+) {
+  return (
+    first.length === second.length &&
+    first.every((id, index) => id === second[index])
+  )
+}

@@ -30,6 +30,8 @@ const LOCK_LAST = { lockedEnd: 1 }
 const NEAR_RIGHT_EDGE = TABLE_BOUNDS.right - 10
 const MAX_SCROLL_LEFT = 50
 const MAX_FRAMES = 20
+const SECONDARY_BUTTON = 2
+const WHEEL_DELTA = 30
 
 const startDrag = (columnId: string) =>
   fireEvent.mouseDown(getHeader(columnId), {
@@ -381,5 +383,81 @@ describe('Table column drag gesture', () => {
       REGION,
       ROW_ACTIONS_COLUMN_ID
     ])
+  })
+})
+
+describe('Table column drag input', () => {
+  mockColumnLayout()
+
+  const renderReorderable = (onColumnOrderChange = vi.fn()) =>
+    render(
+      <Table
+        columnReorder={REORDER_ALL}
+        columns={COLUMNS}
+        data={DATA}
+        onColumnOrderChange={onColumnOrderChange}
+      />
+    )
+
+  it('keeps the press from selecting header text, and focuses the sort label', () => {
+    renderReorderable()
+    const sortLabel = screen.getByRole('button', { name: 'Region' })
+
+    const isDefaultKept = fireEvent.mouseDown(sortLabel, {
+      button: 0,
+      clientX: columnCenterX(REGION)
+    })
+
+    expect(isDefaultKept).toBe(false)
+    expect(sortLabel).toHaveFocus()
+    fireEvent.mouseUp(window)
+  })
+
+  it('does not report an order dragged away and back before the drop', () => {
+    const onColumnOrderChange = vi.fn()
+    renderReorderable(onColumnOrderChange)
+    const regionStartX = columnCenterX(REGION)
+
+    startDrag(REGION)
+    moveMouse({ clientX: columnCenterX(STATUS) })
+    moveMouse({ clientX: regionStartX })
+    fireEvent.mouseUp(window)
+
+    expect(getHeaderOrder()).toEqual([NAME, REGION, STATUS, OWNER])
+    expect(onColumnOrderChange).not.toHaveBeenCalled()
+  })
+
+  it('keeps dragging through a secondary button press, without a context menu', () => {
+    const onColumnOrderChange = vi.fn()
+    renderReorderable(onColumnOrderChange)
+
+    startDrag(REGION)
+    moveMouse({ clientX: columnCenterX(STATUS) })
+    const isContextMenuShown = fireEvent.contextMenu(window)
+    fireEvent.mouseUp(window, { button: SECONDARY_BUTTON })
+
+    expect(isContextMenuShown).toBe(false)
+    expect(getGhost()).toBeInTheDocument()
+    fireEvent.mouseUp(window, { button: 0 })
+    expect(onColumnOrderChange).toHaveBeenCalledWith([
+      NAME,
+      STATUS,
+      REGION,
+      OWNER
+    ])
+  })
+
+  it('scrolls the table body and header with the wheel while dragging', () => {
+    renderReorderable()
+    const body = mockScrollableBody()
+    const header = mockScrollable('tableHeaderWrapper')
+
+    startDrag(REGION)
+    moveMouse({ clientX: columnCenterX(STATUS) })
+    fireEvent.wheel(window, { deltaX: WHEEL_DELTA })
+
+    expect(body.scrollLeft).toBe(WHEEL_DELTA)
+    expect(header.scrollLeft).toBe(WHEEL_DELTA)
+    fireEvent.mouseUp(window)
   })
 })

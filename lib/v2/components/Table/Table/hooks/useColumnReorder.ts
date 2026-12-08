@@ -1,4 +1,4 @@
-import type { ColumnPositions } from '../columnDragDom'
+import type { PendingColumnShift } from '../columnDragGesture'
 import type { ColumnDragGhostState } from '../ColumnDragGhost'
 import type { ColumnReorderConfig } from '../columnOrder'
 import type {
@@ -19,34 +19,14 @@ import {
 } from 'react'
 import { functionalUpdate } from '@tanstack/react-table'
 
-import { DOM_EVENTS } from '#v2/utils/consts'
-
 import { extractTanStackColumnIds } from '../../tableUtils'
-import {
-  animateColumnShift,
-  besideStickyHeaderX,
-  clamp,
-  DRAG_BOUNDS_SELECTOR,
-  findHeaderColumnIdAt,
-  getHeaderLabel,
-  HEADER_SCROLL_SELECTOR,
-  measureColumnPositions,
-  moveColumnDragGhost,
-  scrollNearEdge,
-  suppressNextClick
-} from '../columnDragDom'
-import {
-  moveColumnIdToward,
-  normalizeColumnOrder,
-  splitColumnIds
-} from '../columnOrder'
+import { animateColumnShift, moveColumnDragGhost } from '../columnDragDom'
+import { PRIMARY_BUTTON, startColumnDragGesture } from '../columnDragGesture'
+import { normalizeColumnOrder, splitColumnIds } from '../columnOrder'
 
 import styles from '../table.module.scss'
 
-const DRAG_START_THRESHOLD = 5
-const PRIMARY_BUTTON = 0
-/** `MouseEvent.buttons` bit set while the primary button is held. */
-const PRIMARY_BUTTON_HELD = 1
+const FOCUSABLE_SELECTOR = '[tabindex]'
 const EMPTY_ORDER: ColumnOrderState = []
 const NO_MOVABLE_IDS = new Set<string>()
 
@@ -72,11 +52,6 @@ interface UseColumnReorderParams<TData> {
   initialColumnOrder?: ColumnOrderState
   onColumnOrderChange?: (order: ColumnOrderState) => void
   scrollContainerRef: RefObject<HTMLDivElement | null>
-}
-
-interface PendingShift {
-  row: Element
-  before: ColumnPositions
 }
 
 type ResolvedColumnOrderParams<TData> = Pick<
@@ -177,7 +152,7 @@ function useLatestRef<T>(value: T) {
  * `columnOrder` is laid out, then clears it.
  */
 function usePendingColumnShift(
-  pendingShiftRef: RefObject<PendingShift | null>,
+  pendingShiftRef: RefObject<PendingColumnShift | null>,
   columnOrder: ColumnOrderState,
   scrollContainerRef: RefObject<HTMLDivElement | null>
 ) {
@@ -225,7 +200,7 @@ export function useColumnReorder<TData>({
   const dragBoundsRef = useRef<Element | null>(null)
   /** Ends the active drag, keeping and reporting the order reached so far. */
   const endDragRef = useRef<(() => void) | null>(null)
-  const pendingShiftRef = useRef<PendingShift | null>(null)
+  const pendingShiftRef = useRef<PendingColumnShift | null>(null)
 
   const onColumnOrderChangeRef = useLatestRef(onColumnOrderChange)
 
@@ -269,160 +244,44 @@ export function useColumnReorder<TData>({
   ) => {
     const header = event.currentTarget
     const target = event.target as Element
-    const isOwnTarget = header.contains(target)
     const row = header.parentElement
     if (
       event.button !== PRIMARY_BUTTON ||
-      !isOwnTarget ||
+      !header.contains(target) ||
       !row ||
       !movableIds.has(columnId) ||
       target.closest(NON_DRAG_TARGETS)
     ) {
       return
     }
-
-    const startX = event.clientX
-    let pointerX = startX
-    let order = columnOrder
-    let isDragging = false
-    let edgeScrollFrame = 0
-
-    // Read at each move, so locks changed by a re-render mid-drag apply at
-    // once; if the dragged column itself got locked, every target is blocked.
-    const isLockedTarget = (targetId: string | null) =>
-      targetId !== null &&
-      ![targetId, columnId].every((id) => movableIdsRef.current.has(id))
-
-    const retarget = (
-      clientX: number,
-      direction: number,
-      isEdgeScrolling = false
-    ) => {
-      const bounds = dragBoundsRef.current?.getBoundingClientRect()
-      const pointerTargetX = bounds
-        ? clamp(clientX, bounds.left, bounds.right - 1)
-        : clientX
-      const isOverLocked = isLockedTarget(
-        findHeaderColumnIdAt(row, pointerTargetX)
-      )
-      setDragGhost((ghost) =>
-        ghost && ghost.isBlocked !== isOverLocked
-          ? { ...ghost, isBlocked: isOverLocked }
-          : ghost
-      )
-      const targetId = findHeaderColumnIdAt(
-        row,
-        isEdgeScrolling
-          ? besideStickyHeaderX(row, pointerTargetX, direction)
-          : pointerTargetX
-      )
-      if (!targetId || targetId === columnId || isLockedTarget(targetId)) {
-        return
-      }
-      // Locks or columns changed by a re-render mid-drag apply to the
-      // gesture's order too, so it stays the order the table displays.
-      const current = resolveOrderRef.current(order)
-      const next = moveColumnIdToward(current, columnId, targetId, direction)
-      if (next === current) {
-        return
-      }
-      pendingShiftRef.current = { row, before: measureColumnPositions(row) }
-      order = next
-      setSavedOrder(order)
-    }
-
-    // Scrolling moves the columns under a still pointer, which reads as the
-    // pointer travelling in the scroll direction. The edge zone is often
-    // under a locked sticky column, so the dragged column follows the scroll
-    // to the cell beside it instead of stalling while the ghost shows red.
-    const edgeScroll = () => {
-      const direction = scrollNearEdge(
-        scrollContainerRef.current,
-        pointerX,
-        header.closest(HEADER_SCROLL_SELECTOR)
-      )
-      if (!direction) {
-        edgeScrollFrame = 0
-        return
-      }
-      retarget(pointerX, direction, true)
-      edgeScrollFrame = requestAnimationFrame(edgeScroll)
-    }
-
-    const handleMove = (moveEvent: MouseEvent) => {
-      // A release outside the window (e.g. after switching apps) never
-      // reaches it as `mouseup`.
-      // eslint-disable-next-line sonarjs/bitwise-operators -- `buttons` is a bitmask
-      if (!(moveEvent.buttons & PRIMARY_BUTTON_HELD)) {
-        finishDrag(false)
-        return
-      }
-      const { clientX, clientY } = moveEvent
-      pointerRef.current = { x: clientX, y: clientY }
-      if (!isDragging) {
-        if (Math.abs(clientX - startX) < DRAG_START_THRESHOLD) {
-          return
-        }
-        isDragging = true
-        document.documentElement.classList.add(styles.columnDragging)
-        dragBoundsRef.current = header.closest(DRAG_BOUNDS_SELECTOR)
-        setDraggingColumnId(columnId)
-        setDragGhost({
-          label: getHeaderLabel(header, columnId),
-          isBlocked: false
-        })
-      }
-      moveColumnDragGhost(
-        ghostRef.current,
-        clientX,
-        clientY,
-        dragBoundsRef.current?.getBoundingClientRect()
-      )
-      const direction = Math.sign(clientX - pointerX)
-      pointerX = clientX
-      retarget(clientX, direction)
-      if (!edgeScrollFrame) {
-        edgeScrollFrame = requestAnimationFrame(edgeScroll)
-      }
-    }
-
-    const endDrag = () => {
-      cancelAnimationFrame(edgeScrollFrame)
-      window.removeEventListener(DOM_EVENTS.MOUSEMOVE, handleMove)
-      window.removeEventListener(DOM_EVENTS.MOUSEUP, handleUp)
-      window.removeEventListener(DOM_EVENTS.BLUR, handleBlur)
-      document.documentElement.classList.remove(styles.columnDragging)
-      setDragGhost(null)
-      setDraggingColumnId(undefined)
-      endDragRef.current = null
-    }
-
-    function finishDrag(isClickFollowing: boolean) {
-      endDrag()
-      if (!isDragging) {
-        return
-      }
-      if (isClickFollowing) {
-        suppressNextClick()
-      }
-      if (order !== columnOrder) {
-        onColumnOrderChangeRef.current?.(resolveOrderRef.current(order))
-      }
-    }
-
-    function handleUp() {
-      finishDrag(true)
-    }
-
-    function handleBlur() {
-      finishDrag(false)
+    // Without this the drag would also select header text, or start the
+    // browser's own drag of selected text, which stops the mouse events.
+    // That also skips focusing the sort label, so focus it here.
+    event.preventDefault()
+    const focusTarget = target.closest<HTMLElement>(FOCUSABLE_SELECTOR)
+    if (focusTarget && header.contains(focusTarget)) {
+      focusTarget.focus({ preventScroll: true })
     }
 
     endDragRef.current?.()
-    endDragRef.current = handleBlur
-    window.addEventListener(DOM_EVENTS.MOUSEMOVE, handleMove)
-    window.addEventListener(DOM_EVENTS.MOUSEUP, handleUp)
-    window.addEventListener(DOM_EVENTS.BLUR, handleBlur)
+    endDragRef.current = startColumnDragGesture({
+      columnId,
+      header,
+      row,
+      startX: event.clientX,
+      startOrder: columnOrder,
+      scrollContainerRef,
+      ghostRef,
+      pointerRef,
+      dragBoundsRef,
+      pendingShiftRef,
+      movableIdsRef,
+      resolveOrderRef,
+      onColumnOrderChangeRef,
+      setSavedOrder,
+      setDragGhost,
+      setDraggingColumnId
+    })
   }
 
   return {
@@ -432,7 +291,7 @@ export function useColumnReorder<TData>({
     ghostRef,
     handleColumnOrderChange,
     isColumnMovable,
-    reportDefaultColumnOrder,
+    reportDefaultColumnOrder: isEnabled ? reportDefaultColumnOrder : undefined,
     startColumnDrag: isEnabled ? startColumnDrag : undefined
   }
 }

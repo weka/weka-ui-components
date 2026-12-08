@@ -13,8 +13,8 @@ interface UseResetToDefaultsParams<TData> {
   defaultSortColumn?: string
   defaultSortDirection: SortDirection
   onResetToDefaults?: () => void
-  /** Reports the definitions' column order through `onColumnOrderChange`. */
-  reportDefaultColumnOrder: () => void
+  /** Reports the definitions' column order through `onColumnOrderChange`; absent while reordering is off. */
+  reportDefaultColumnOrder?: () => void
 }
 
 /**
@@ -57,7 +57,7 @@ export function useResetToDefaults<TData>({
   return () => {
     table.resetColumnSizing(true)
     table.resetColumnOrder(true)
-    reportDefaultColumnOrder()
+    reportDefaultColumnOrder?.()
     table.setColumnVisibility(
       defaultColumnVisibility ?? deriveDefaultVisibility(columns)
     )

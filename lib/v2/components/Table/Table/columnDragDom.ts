@@ -6,6 +6,8 @@ import styles from './table.module.scss'
 
 const EDGE_SCROLL_ZONE = 40
 const EDGE_SCROLL_STEP = 20
+/** Pixels per line for wheel events that report their delta in lines (Firefox). */
+const WHEEL_LINE_HEIGHT = 16
 const SWAP_ANIMATION_MS = 200
 const SWAP_ANIMATION_EASING = 'ease-out'
 const GHOST_OFFSET = 12
@@ -240,6 +242,30 @@ export function scrollNearEdge(
   if (clientX > right - EDGE_SCROLL_ZONE) {
     container.scrollLeft += EDGE_SCROLL_STEP
   }
+  if (follower) {
+    follower.scrollLeft = container.scrollLeft
+  }
+  return Math.sign(container.scrollLeft - before)
+}
+
+/**
+ * Scrolls `container` by a wheel event's deltas, keeping `follower` (the
+ * header) in step as `scrollNearEdge` does, and returns the horizontal
+ * direction it actually scrolled.
+ */
+export function scrollByWheel(
+  container: HTMLElement | null,
+  event: WheelEvent,
+  follower: Element | null
+) {
+  if (!container) {
+    return 0
+  }
+  const scale =
+    event.deltaMode === WheelEvent.DOM_DELTA_LINE ? WHEEL_LINE_HEIGHT : 1
+  const before = container.scrollLeft
+  container.scrollLeft += event.deltaX * scale
+  container.scrollTop += event.deltaY * scale
   if (follower) {
     follower.scrollLeft = container.scrollLeft
   }
