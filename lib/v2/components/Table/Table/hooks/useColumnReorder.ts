@@ -161,6 +161,15 @@ function useInitialGhostPlacement(
   }, [isGhostShown, ghostRef, pointerRef, dragBoundsRef])
 }
 
+/** A ref that always holds the latest committed `value`, for use in event handlers. */
+function useLatestRef<T>(value: T) {
+  const ref = useRef(value)
+  useEffect(() => {
+    ref.current = value
+  }, [value])
+  return ref
+}
+
 /**
  * Plays the swap slide recorded in `pendingShiftRef` once the new
  * `columnOrder` is laid out, then clears it.
@@ -216,11 +225,7 @@ export function useColumnReorder<TData>({
   const endDragRef = useRef<(() => void) | null>(null)
   const pendingShiftRef = useRef<PendingShift | null>(null)
 
-  const onColumnOrderChangeRef = useRef(onColumnOrderChange)
-
-  useEffect(() => {
-    onColumnOrderChangeRef.current = onColumnOrderChange
-  }, [onColumnOrderChange])
+  const onColumnOrderChangeRef = useLatestRef(onColumnOrderChange)
 
   useEffect(() => () => endDragRef.current?.(), [])
 
@@ -253,6 +258,8 @@ export function useColumnReorder<TData>({
     onColumnOrderChangeRef.current?.(columnIds)
   }
 
+  const movableIdsRef = useLatestRef(movableIds)
+
   const isColumnMovable = (columnId: string) => movableIds.has(columnId)
 
   const startColumnDrag = (
@@ -279,8 +286,11 @@ export function useColumnReorder<TData>({
     let isDragging = false
     let edgeScrollFrame = 0
 
+    // Read at each move, so locks changed by a re-render mid-drag apply at
+    // once; if the dragged column itself got locked, every target is blocked.
     const isLockedTarget = (targetId: string | null) =>
-      targetId !== null && targetId !== columnId && !movableIds.has(targetId)
+      targetId !== null &&
+      ![targetId, columnId].every((id) => movableIdsRef.current.has(id))
 
     const retarget = (
       clientX: number,

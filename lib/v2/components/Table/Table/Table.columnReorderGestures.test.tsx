@@ -209,6 +209,30 @@ describe('Table column drag gesture', () => {
     expect(latestHandler).toHaveBeenCalledTimes(1)
   })
 
+  it('applies locks changed by a re-render mid-drag', () => {
+    const { rerender } = render(
+      <Table
+        columnReorder={REORDER_ALL}
+        columns={COLUMNS}
+        data={DATA}
+      />
+    )
+
+    startDrag(REGION)
+    rerender(
+      <Table
+        columnReorder={{ lockedEnd: 1 }}
+        columns={COLUMNS}
+        data={DATA}
+      />
+    )
+    moveMouse({ clientX: columnCenterX(OWNER) })
+
+    expect(getGhost()).toHaveClass(BLOCKED_GHOST_CLASS)
+    fireEvent.mouseUp(window)
+    expect(getHeaderOrder()).toEqual([NAME, REGION, STATUS, OWNER])
+  })
+
   it('reports the order reached so far when the table unmounts mid-drag', () => {
     const onColumnOrderChange = vi.fn()
     const { unmount } = render(
