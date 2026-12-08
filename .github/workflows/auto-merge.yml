@@ -41,7 +41,7 @@ jobs:
           VETO_LABEL='no-auto-merge'
           APPROVED_VERDICT='### 🟢 Approval recommended'
           KNOWN_VERDICTS=$'### 🟢 Approval recommended\n### 🟡 Changes recommended\n### 🔵 Needs a closer look'
-          MERGED=false
+          MERGED_FILE="$RUNNER_TEMP/merged"
 
           # Who can be auto-merged is decided by these checks alone. The Copilot verdict only gates
           # quality, since a PR's own text can steer it. A branch in this repo needs write access to
@@ -80,47 +80,64 @@ jobs:
             fi
           }
 
-          for NUMBER in $(gh pr list --state open --limit 200 --json number --jq '.[].number'); do
-            PR=$(gh pr view "$NUMBER" --json number,baseRefName,headRefOid,isCrossRepository,isDraft,author,labels)
+          handle_pr() {
+            PR=$(gh pr view "$1" --json number,baseRefName,headRefOid,isCrossRepository,isDraft,author,labels)
             HEAD=$(jq -r .headRefOid <<< "$PR")
-            REVIEWS=$(gh api --paginate --slurp "repos/$GH_REPO/pulls/$NUMBER/reviews" | jq -c 'add // []')
+            REVIEWS=$(gh api --paginate --slurp "repos/$GH_REPO/pulls/$1/reviews" | jq -c 'add // []')
             BLOCKER=$(blocker "$PR" "$HEAD" "$REVIEWS")
 
             if [ -n "$BLOCKER" ]; then
               # Stale approvals are not dismissed on push, so the bot's own approval of an earlier head
               # would otherwise still let anyone merge.
               for ID in $(jq -r --arg b "$BOT" '.[] | select(.user.login == $b and .state == "APPROVED") | .id' <<< "$REVIEWS"); do
-                echo "::notice::PR #$NUMBER $BLOCKER, withdrawing the auto-approval"
-                gh api -X PUT "repos/$GH_REPO/pulls/$NUMBER/reviews/$ID/dismissals" \
+                echo "::notice::PR #$1 $BLOCKER, withdrawing the auto-approval"
+                gh api -X PUT "repos/$GH_REPO/pulls/$1/reviews/$ID/dismissals" \
                   -f event=DISMISS -f message="Auto-merge withdrawn: the PR $BLOCKER." --silent
               done
-              continue
+              return
             fi
 
             if ! jq -e --arg b "$BOT" --arg sha "$HEAD" 'any(.[]; .user.login == $b and .state == "APPROVED" and .commit_id == $sha)' <<< "$REVIEWS" > /dev/null; then
               # Pinned to the checked head, so a push made since then is not approved unseen.
-              gh api "repos/$GH_REPO/pulls/$NUMBER/reviews" -f commit_id="$HEAD" -f event=APPROVE \
+              gh api "repos/$GH_REPO/pulls/$1/reviews" -f commit_id="$HEAD" -f event=APPROVE \
                 -f body="Auto-approved: branch in this repo by a writer, and Copilot recommends approval." --silent
             fi
 
             # UNKNOWN means GitHub is still computing the state, as it does right after an approval.
             for _ in 1 2 3 4 5 6; do
-              STATE=$(gh pr view "$NUMBER" --json mergeStateStatus --jq .mergeStateStatus)
+              STATE=$(gh pr view "$1" --json mergeStateStatus --jq .mergeStateStatus)
               if [ "$STATE" != UNKNOWN ]; then
                 break
               fi
               sleep 5
             done
             if [ "$STATE" != CLEAN ]; then
-              echo "::notice::PR #$NUMBER is approved but $STATE, waiting for CI or review threads"
-              continue
+              echo "::notice::PR #$1 is approved but $STATE, waiting for CI or review threads"
+              return
             fi
-            echo "::notice::Merging PR #$NUMBER"
-            gh pr merge "$NUMBER" --squash --match-head-commit "$HEAD"
-            MERGED=true
+            echo "::notice::Merging PR #$1"
+            gh pr merge "$1" --squash --match-head-commit "$HEAD"
+            touch "$MERGED_FILE"
+          }
+
+          # One PR's failure must not stop the others or the release of PRs merged before it. The
+          # subshell turns set -e back on, which a conditional context would switch off.
+          FAILED=false
+          for NUMBER in $(gh pr list --state open --limit 200 --json number --jq '.[].number'); do
+            set +e
+            (set -e; handle_pr "$NUMBER")
+            STATUS=$?
+            set -e
+            if [ "$STATUS" -ne 0 ]; then
+              echo "::error::Handling PR #$NUMBER failed"
+              FAILED=true
+            fi
           done
 
           # A merge made with this token starts no push workflows, so the release is started here.
-          if [ "$MERGED" = true ]; then
+          if [ -e "$MERGED_FILE" ]; then
             gh workflow run release.yml --ref main
+          fi
+          if [ "$FAILED" = true ]; then
+            exit 1
           fi
