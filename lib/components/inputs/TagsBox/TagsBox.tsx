@@ -113,8 +113,9 @@ function TagsBox({
     isScrolledInto
   })
 
+  const editedIndex = editedTag === null ? -1 : tags.indexOf(editedTag)
   const displayValue = tags
-    .filter((tag) => tag !== editedTag)
+    .filter((_, index) => index !== editedIndex)
     .map((tag) => Utils.formatOption(tag))
 
   useEffect(() => {
@@ -155,7 +156,6 @@ function TagsBox({
       stopEditing()
       return true
     }
-    const editedIndex = editedTag === null ? -1 : tags.indexOf(editedTag)
     const newTags =
       editedIndex === -1
         ? insertTags(tags, editValue, tags.length)
@@ -204,7 +204,7 @@ function TagsBox({
     }
     if (editedTag !== null && editValue === EMPTY_STRING) {
       event.preventDefault()
-      onChange(tags.filter((tag) => tag !== editedTag))
+      onChange(tags.filter((_, index) => index !== editedIndex))
       stopEditing()
     }
   }
