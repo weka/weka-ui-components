@@ -96,18 +96,12 @@ export function besideStickyHeaderX(
 }
 
 /**
- * The header cell under `clientX`, or the edge cell when the pointer is past
- * the row's start or end, so dragging beyond the table still targets (and is
- * still blocked by) the outermost column. Sticky cells are matched where they
- * are drawn, since after a horizontal scroll they cover other columns' layout
- * positions; the rest are matched by layout, which in-flight slides don't
- * shift, so a swap can't flip back and forth under a still pointer.
+ * The header cell whose layout position is under `clientX`, ignoring where
+ * sticky cells are drawn, or the edge cell when the pointer is past the row's
+ * start or end. Layout is not shifted by in-flight slides, so a swap can't
+ * flip back and forth under a still pointer.
  */
-export function findHeaderColumnIdAt(row: Element, clientX: number) {
-  const stickyColumnId = findStickyColumnIdAt(row, clientX)
-  if (stickyColumnId) {
-    return stickyColumnId
-  }
+export function findLayoutColumnIdAt(row: Element, clientX: number) {
   const cells = getHeaderCells(row)
   const x = clientX - row.getBoundingClientRect().left
   let left = 0
@@ -120,6 +114,18 @@ export function findHeaderColumnIdAt(row: Element, clientX: number) {
   }
   const lastCell = cells.at(-1)
   return lastCell ? getColumnIdOf(lastCell) : null
+}
+
+/**
+ * The header cell under `clientX`, as drawn: sticky cells first, since after a
+ * horizontal scroll they cover other columns' layout positions, then
+ * `findLayoutColumnIdAt`. Past the row's edges this is the outermost column,
+ * so dragging beyond the table still targets (and is still blocked by) it.
+ */
+export function findHeaderColumnIdAt(row: Element, clientX: number) {
+  return (
+    findStickyColumnIdAt(row, clientX) ?? findLayoutColumnIdAt(row, clientX)
+  )
 }
 
 /** Layout and drawn left edge of each header cell, relative to the row. */

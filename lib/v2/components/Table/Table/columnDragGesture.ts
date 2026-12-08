@@ -10,6 +10,7 @@ import {
   clamp,
   DRAG_BOUNDS_SELECTOR,
   findHeaderColumnIdAt,
+  findLayoutColumnIdAt,
   getHeaderLabel,
   HEADER_SCROLL_SELECTOR,
   measureColumnPositions,
@@ -105,12 +106,15 @@ export function startColumnDragGesture(ctx: ColumnDragGestureContext) {
         ? { ...ghost, isBlocked: isOverLocked }
         : ghost
     )
-    const targetId = findHeaderColumnIdAt(
-      row,
-      isScrolling
-        ? besideStickyHeaderX(row, pointerTargetX, direction)
-        : pointerTargetX
-    )
+    // While scrolling, the target is the scrolling column beside the sticky
+    // header under the pointer. That spot can land on another sticky header
+    // when the pinned and row-actions columns meet, so match it by layout.
+    const targetId = isScrolling
+      ? findLayoutColumnIdAt(
+          row,
+          besideStickyHeaderX(row, pointerTargetX, direction)
+        )
+      : findHeaderColumnIdAt(row, pointerTargetX)
     if (!targetId || targetId === columnId || isLockedTarget(targetId)) {
       return
     }

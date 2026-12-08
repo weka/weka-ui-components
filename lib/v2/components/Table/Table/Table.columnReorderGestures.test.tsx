@@ -65,6 +65,29 @@ function mockScrollable(className: string) {
 
 const mockScrollableBody = () => mockScrollable('tableWrapper')
 
+const ACTIONS_DRAWN = {
+  left: TABLE_BOUNDS.right - COLUMN_WIDTH / 2,
+  right: TABLE_BOUNDS.right
+}
+
+const ORDER_BESIDE_ROW_ACTIONS = [
+  NAME,
+  STATUS,
+  OWNER,
+  REGION,
+  ROW_ACTIONS_COLUMN_ID
+]
+
+function mockHeaderRect(
+  columnId: string,
+  rect: { left: number; right: number }
+) {
+  const header = document.querySelector(
+    `thead [${COLUMN_ID_ATTR}="${columnId}"]`
+  )
+  Object.defineProperty(header, 'getBoundingClientRect', { value: () => rect })
+}
+
 function mockAnimationFrames() {
   const frames: FrameRequestCallback[] = []
   vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) => {
@@ -334,6 +357,10 @@ describe('Table column drag gesture', () => {
     moveMouse({ clientX: columnCenterX(NAME) })
     expect(getHeaderOrder()).toEqual([NAME, STATUS, REGION, OWNER])
   })
+})
+
+describe('Table column drag edge scroll', () => {
+  mockColumnLayout()
 
   it('keeps scrolling while the pointer rests near an edge, until the end', () => {
     const frames = mockAnimationFrames()
@@ -367,28 +394,39 @@ describe('Table column drag gesture', () => {
       />
     )
     mockScrollableBody()
-    const actionsHeader = document.querySelector(
-      `thead [${COLUMN_ID_ATTR}="${ROW_ACTIONS_COLUMN_ID}"]`
-    )
-    Object.defineProperty(actionsHeader, 'getBoundingClientRect', {
-      value: () => ({
-        left: TABLE_BOUNDS.right - COLUMN_WIDTH / 2,
-        right: TABLE_BOUNDS.right
-      })
-    })
+    mockHeaderRect(ROW_ACTIONS_COLUMN_ID, ACTIONS_DRAWN)
 
     startDrag(REGION)
     moveMouse({ clientX: NEAR_RIGHT_EDGE })
     frames.runAll()
 
     expect(getGhost()).toHaveClass(BLOCKED_GHOST_CLASS)
-    expect(getHeaderOrder()).toEqual([
-      NAME,
-      STATUS,
-      OWNER,
-      REGION,
-      ROW_ACTIONS_COLUMN_ID
-    ])
+    expect(getHeaderOrder()).toEqual(ORDER_BESIDE_ROW_ACTIONS)
+  })
+
+  it('follows the scroll to beside the row actions when the pinned column meets them', () => {
+    const frames = mockAnimationFrames()
+    render(
+      <Table
+        columnReorder={REORDER_ALL}
+        columns={COLUMNS}
+        data={DATA}
+        pinFirstColumn
+        rowActions={ROW_ACTIONS}
+      />
+    )
+    mockScrollableBody()
+    mockHeaderRect(ROW_ACTIONS_COLUMN_ID, ACTIONS_DRAWN)
+    mockHeaderRect(NAME, {
+      left: ACTIONS_DRAWN.left - COLUMN_WIDTH,
+      right: ACTIONS_DRAWN.left
+    })
+
+    startDrag(REGION)
+    moveMouse({ clientX: NEAR_RIGHT_EDGE })
+    frames.runAll()
+
+    expect(getHeaderOrder()).toEqual(ORDER_BESIDE_ROW_ACTIONS)
   })
 })
 
