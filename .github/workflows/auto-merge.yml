@@ -83,20 +83,27 @@ jobs:
             fi
           }
 
-          handle_pr() {
+          # Sets PR, HEAD, REVIEWS and BLOCKER, and withdraws the bot's approval from a blocked PR.
+          load_pr() {
             PR=$(gh pr view "$1" --json number,baseRefName,headRefOid,isCrossRepository,isDraft,author,labels)
             HEAD=$(jq -r .headRefOid <<< "$PR")
             REVIEWS=$(gh api --paginate --slurp "repos/$GH_REPO/pulls/$1/reviews" | jq -c 'add // []')
             BLOCKER=$(blocker "$PR" "$HEAD" "$REVIEWS")
+            if [ -z "$BLOCKER" ]; then
+              return
+            fi
+            # Stale approvals are not dismissed on push, so the bot's own approval of an earlier head
+            # would otherwise still let anyone merge.
+            for ID in $(jq -r --arg b "$BOT" '.[] | select(.user.login == $b and .state == "APPROVED") | .id' <<< "$REVIEWS"); do
+              echo "::notice::PR #$1 $BLOCKER, withdrawing the auto-approval"
+              gh api -X PUT "repos/$GH_REPO/pulls/$1/reviews/$ID/dismissals" \
+                -f event=DISMISS -f message="Auto-merge withdrawn: the PR $BLOCKER." --silent
+            done
+          }
 
+          handle_pr() {
+            load_pr "$1"
             if [ -n "$BLOCKER" ]; then
-              # Stale approvals are not dismissed on push, so the bot's own approval of an earlier head
-              # would otherwise still let anyone merge.
-              for ID in $(jq -r --arg b "$BOT" '.[] | select(.user.login == $b and .state == "APPROVED") | .id' <<< "$REVIEWS"); do
-                echo "::notice::PR #$1 $BLOCKER, withdrawing the auto-approval"
-                gh api -X PUT "repos/$GH_REPO/pulls/$1/reviews/$ID/dismissals" \
-                  -f event=DISMISS -f message="Auto-merge withdrawn: the PR $BLOCKER." --silent
-              done
               return
             fi
 
@@ -121,6 +128,16 @@ jobs:
             # does not require an up-to-date branch. Updating the branch with this token would start no CI.
             if [ "$STATE" != CLEAN ]; then
               echo "::notice::PR #$1 is approved but its merge state is $STATE, not CLEAN; waiting"
+              return
+            fi
+            # A label or verdict that arrived while polling changes neither the head nor the merge state.
+            CHECKED_HEAD=$HEAD
+            load_pr "$1"
+            if [ -n "$BLOCKER" ]; then
+              return
+            fi
+            if [ "$HEAD" != "$CHECKED_HEAD" ]; then
+              echo "::notice::PR #$1 got a new head while waiting; the next run checks it"
               return
             fi
             echo "::notice::Merging PR #$1"
