@@ -40,16 +40,26 @@ function getHeaderCells(row: Element) {
 }
 
 /**
- * Left edge of each header cell relative to the row, from layout widths.
- * `offsetWidth` ignores transforms, so cells still sliding from a previous
- * swap are measured where they will land, not where they are drawn.
+ * A cell's drawn width. A slide only translates the cell, so this is also its
+ * layout width; unlike `offsetWidth` it keeps fractions, which would otherwise
+ * add up to a visible offset across stretched columns.
+ */
+function getCellWidth(cell: Element) {
+  const { left, right } = cell.getBoundingClientRect()
+  return right - left
+}
+
+/**
+ * Left edge of each header cell relative to the row, from layout widths, so
+ * cells still sliding from a previous swap are measured where they will land,
+ * not where they are drawn.
  */
 function getLayoutLefts(row: Element): ColumnLefts {
   const lefts: ColumnLefts = new Map()
   let left = 0
   getHeaderCells(row).forEach((cell) => {
     lefts.set(getColumnIdOf(cell), left)
-    left += cell.offsetWidth
+    left += getCellWidth(cell)
   })
   return lefts
 }
@@ -102,7 +112,7 @@ export function findHeaderColumnIdAt(row: Element, clientX: number) {
   const x = clientX - row.getBoundingClientRect().left
   let left = 0
   for (const cell of cells) {
-    const right = left + cell.offsetWidth
+    const right = left + getCellWidth(cell)
     if (x < right) {
       return getColumnIdOf(cell)
     }

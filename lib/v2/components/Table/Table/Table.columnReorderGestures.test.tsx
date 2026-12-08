@@ -20,6 +20,7 @@ import {
   MOVABLE_HEADER_CLASS,
   moveMouse,
   ROW_ACTIONS,
+  ROW_HEIGHT,
   TABLE_BOUNDS
 } from './columnReorderTestUtils'
 import { Table } from './Table'
@@ -35,6 +36,8 @@ const MAX_FRAMES = 20
 const SECONDARY_BUTTON = 2
 const WHEEL_DELTA = 30
 const PAGE_WIDTH = 40
+const FRACTIONAL_WIDTH = 100.75
+const STATUS_END_X = [NAME, REGION, STATUS].length * FRACTIONAL_WIDTH
 
 const startDrag = (columnId: string) =>
   fireEvent.mouseDown(getHeader(columnId), {
@@ -486,6 +489,38 @@ describe('Table column drag input', () => {
 
     expect(body.scrollLeft).toBe(PAGE_WIDTH)
     fireEvent.mouseUp(window)
+  })
+
+  it('targets the column under the pointer when columns have fractional widths', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      function getRect(this: HTMLElement) {
+        if (this.classList.contains('tableScrollContainer')) {
+          return TABLE_BOUNDS as DOMRect
+        }
+        const index = this.parentElement
+          ? Array.from(this.parentElement.children).indexOf(this)
+          : 0
+        const left = this.tagName === 'TH' ? index * FRACTIONAL_WIDTH : 0
+        return {
+          left,
+          right: left + FRACTIONAL_WIDTH,
+          top: 0,
+          bottom: ROW_HEIGHT
+        } as DOMRect
+      }
+    )
+    renderReorderable()
+    const regionCenterX = FRACTIONAL_WIDTH + FRACTIONAL_WIDTH / 2
+    const statusLastPixelX = STATUS_END_X - 1
+
+    fireEvent.mouseDown(getHeader(REGION), {
+      button: 0,
+      clientX: regionCenterX
+    })
+    moveMouse({ clientX: statusLastPixelX })
+    fireEvent.mouseUp(window)
+
+    expect(getHeaderOrder()).toEqual([NAME, STATUS, REGION, OWNER])
   })
 
   it('leaves the wheel alone before the drag starts', () => {
